@@ -9,7 +9,7 @@ drawn in [../layerfs-model.md](../layerfs-model.md).
 
 | File | Surface |
 |---|---|
-| [shell.md](shell.md) | App shell, sidebar (4 nav items, Recent projects, no footer/dots, Ctrl+B/Cmd+B, compact overlay), window bar and global dialogs |
+| [shell.md](shell.md) | App shell, sidebar (6 nav items, Recent projects, no footer/dots, Ctrl+B/Cmd+B, compact overlay), window bar and global dialogs |
 | [projects.md](projects.md) | Projects list (11 columns, Sessions count, plain Machine cell), search/status/group/sort, New project Dialog, Delete project AlertDialog |
 | [project.md](project.md) | Project page: header context facts, tab order (Files, History, Trajectory, Workspaces, Activity), Files tab, More actions menu |
 | [project-history.md](project-history.md) | Project History: toolbar, Branches, Lineage graph keyboard model, Commit detail and diff Sheet |
@@ -17,6 +17,8 @@ drawn in [../layerfs-model.md](../layerfs-model.md).
 | [workspaces.md](workspaces.md) | Project Workspaces: 10 spec columns plus Actions, Mount/Dirty states, Unmount and Discard confirmations |
 | [storage.md](storage.md) | Storage board (Stores only; no Backups/Buckets), Store card, JobsChip and JobPanel semantics, Store page, menus and dialogs |
 | [cli-activity.md](cli-activity.md) | Activity page (journal and CLI sources), 10 columns, outcome/attribution badges, row Sheet |
+| [layerfs-log.md](layerfs-log.md) | LayerFS Log: searchable operation timeline, filters, incremental reads and event detail Sheet |
+| [sandbox-workspace.md](sandbox-workspace.md) | Sandbox / Workspace: authoritative mount details, safe unmount and terminal adapter shell |
 | [settings.md](settings.md) | Settings page General card only: language switch and LayerFS runtime facts (no model/agent/extension sections, no SettingsDialog) |
 | [session.md](session.md) | Read-only Session detail: summary, adjacent Commits and attribution, metric rules, recovery/persistence, Recent activity, Commit Sheet |
 | [project-live.md](project-live.md) | Compatibility alias note: legacy live / chats / sessions / runs project slugs map to Trajectory (see trajectory.md) |

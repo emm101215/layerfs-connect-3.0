@@ -5,7 +5,9 @@
 // scrolls to and marks once.
 import { useEffect } from 'react'
 
-export type GoPlace = { page: 'storage'; focus?: string } | { project: string; tab?: string }
+export type GoPlace =
+  | { page: 'storage' | 'log' | 'sandbox'; focus?: string; project?: string; workspace?: string }
+  | { project: string; tab?: string }
 type Handler = (place: GoPlace) => void
 
 let handler: Handler | null = null
@@ -23,10 +25,14 @@ let n = 0
 const focus = (kind: string, name: string) => `${kind}:${name}#${++n}`
 
 export const go = {
-  /** Storage's board. */
-  page: (page: 'storage') => handler?.({ page }),
+  /** A top-level navigation board. */
+  page: (page: 'storage' | 'log' | 'sandbox') => handler?.({ page }),
   /** Store `name`'s page on Storage. */
   store: (name: string) => handler?.({ page: 'storage', focus: focus('store', name) }),
+  /** Project-scoped LayerFS operation history. */
+  log: (project: string) => handler?.({ page: 'log', project }),
+  /** Project Workspaces, optionally focused on one exact Workspace handle. */
+  sandbox: (project: string, workspace?: string) => handler?.({ page: 'sandbox', project, workspace }),
   /** A project's page, at one of its tabs (`sandboxes`, `storage`, …). */
   project: (key: string, tab?: string) => handler?.({ project: key, tab }),
   get ready() {

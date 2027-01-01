@@ -51,6 +51,12 @@
   --color-danger-label: var(--danger-label);
   --color-code-background: var(--code-background);
   --color-code-line-number: var(--code-line-number);
+  --color-terminal-background: var(--terminal-background);
+  --color-terminal-foreground: var(--terminal-foreground);
+  --color-terminal-muted: var(--terminal-muted);
+  --color-terminal-border: var(--terminal-border);
+  --color-terminal-error: var(--terminal-error);
+  --color-terminal-success: var(--terminal-success);
   --color-diff-add: var(--diff-add);
   --color-diff-del: var(--diff-del);
   --color-attribution-direct: var(--attribution-direct);

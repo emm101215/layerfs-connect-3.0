@@ -130,7 +130,8 @@ pnpm build
 Preview routes (`src/shared/hash-route.ts`):
 
 - `#/projects` (default when hash is empty or invalid), `#/storage?focus=store:<name>`,
-  `#/activity`, `#/settings`.
+  `#/activity`, `#/log?project=<store>/<name>`, `#/sandbox?project=<store>/<name>&workspace=<ref>`,
+  `#/settings`.
 - `#/projects/<store>/<name>/<tab>/<branch>?commit=<id>&focus=<focus>` (also legacy
   `#projects/...` without leading slash).
 - `#/sessions/<id>` read-only Session record detail.
@@ -151,6 +152,8 @@ Preview routes (`src/shared/hash-route.ts`):
 | `#/projects/.../trajectory` | Trajectory (`trajectory-tab.tsx`) | Filters, 14-column operation table, Unknown/partial banners, row evidence expansion, `Import session` Dialog |
 | `#/projects/.../workspaces` | Workspaces (`workspaces-tab.tsx`) | 10 spec columns plus Actions, Mount/Dirty state Badges, Unmount and Discard AlertDialogs; machine names as plain facts |
 | `#/projects/.../activity` and `#/activity` | Activity (`activity-page.tsx`) | Source `journal` or `cli`, 10 columns, outcome and attribution Badges, detail Sheet with redacted argv |
+| `#/log` | LayerFS Log (`log/layerfs-log-page.tsx`) | Structured real Session Journal events, search and filters, incremental reads, timeline and detail Sheet with Project / Session / Commit / Workspace links |
+| `#/sandbox` | Sandbox / Workspace (`sandbox/sandbox-workspace-page.tsx`) | Authoritative per-Sandbox Workspace reads, mount and runtime states, guarded Unmount, resizable Workspace / Terminal split; terminal execution stays disconnected until a real adapter exists |
 | `#/sessions/<id>` | Session detail (`session-page.tsx`) | Summary, Commits and attribution table (5 kinds; unknown never Direct), Errors and recovery, Recovery and persistence (`Save now`, `Reconcile`), Recent activity, Commit Sheet; no Open in chat / Continue / Stop |
 | `#/storage` and `?focus=store:<name>` | Storage (`storage-page.tsx`, `store-page.tsx`) | Stores only (SQLite/PostgreSQL), New Store, Push/Pull/Move, Start stopped Store machine, JobsChip/JobPanel with explicit unknown/interrupted states; no Backup, Restore or Bucket controls |
 | `#/settings` | Settings (`settings-page.tsx`) | General card only: Language Select (`en`, `zh-CN`) and LayerFS runtime facts (`Available`/`Unavailable` Badge, version, Store count, CLI path, home, state dir, native daemon state) |

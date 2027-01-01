@@ -18,7 +18,7 @@ Legend file paths are relative to `src/renderer/src/`; sample names and values i
 
 ## States
 
-Same loading / empty / error / Dirty / Mount status states as Workspaces (`workspaces.md`); no separate `components/sandbox/` tree exists.
+Same loading / empty / error / Dirty / Mount status states as Workspaces (`workspaces.md`). The separate top-level Sandbox / Workspace route is specified in `sandbox-workspace.md`.
 
 ## Menus and dialogs
 

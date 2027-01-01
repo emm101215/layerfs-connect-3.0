@@ -242,7 +242,7 @@ test('the coding agent harness, Chat page, model settings and machine/backup API
   for (const forbidden of ["id: 'chat'", "id: 'machines'", 'New chat', 'Recent sessions', 'Agents idle', 'AgentSessionSummary', 'StorageActivityLine']) {
     assert.equal(sidebar.includes(forbidden), false, `sidebar does not contain ${forbidden}`)
   }
-  for (const wanted of ["id: 'projects'", "id: 'storage'", "id: 'activity'", "id: 'settings'"]) {
+  for (const wanted of ["id: 'projects'", "id: 'storage'", "id: 'activity'", "id: 'log'", "id: 'sandbox'", "id: 'settings'"]) {
     assert.ok(sidebar.includes(wanted), `sidebar keeps ${wanted}`)
   }
   const app = readFileSync(join(root, 'src/renderer/src/App.tsx'), 'utf8')

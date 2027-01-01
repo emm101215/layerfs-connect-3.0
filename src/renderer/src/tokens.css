@@ -96,6 +96,12 @@
   --commit-merge: #187a70;
   --code-background: var(--card);
   --code-line-number: var(--faint);
+  --terminal-background: #111c2e;
+  --terminal-foreground: #e8eef8;
+  --terminal-muted: #b3bfd1;
+  --terminal-border: #33425a;
+  --terminal-error: #ffb4ab;
+  --terminal-success: #8fd3a7;
   --hl-comment: #666660;
   --hl-keyword: #7555a6;
   --hl-string: #25704c;

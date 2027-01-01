@@ -343,6 +343,8 @@ export function ProjectView({
                   <DropdownMenuItem onSelect={() => select('files')}>{t('Open Files')}</DropdownMenuItem>
                   <DropdownMenuItem onSelect={() => go.store(storeName ?? s?.project.store ?? '')} disabled={!storeName && !s}>{t('Open Store on Storage')}</DropdownMenuItem>
                   <DropdownMenuItem onSelect={() => select('activity')}>{t('Open Activity')}</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => go.log(project)}>{t('Open LayerFS Log')}</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => go.sandbox(project)}>{t('Open Sandbox / Workspace')}</DropdownMenuItem>
                 </DropdownMenuGroup>
                 {onDeleteProject && (
                   <>

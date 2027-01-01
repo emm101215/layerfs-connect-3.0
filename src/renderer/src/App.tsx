@@ -4,11 +4,13 @@ import { parseHash, serializeHash, type RouteTarget } from '@shared/hash-route'
 
 import { AppSidebar, type NavId, type Selection } from '@/components/app-sidebar'
 import { ActivityPage } from '@/components/activity/activity-page'
+import { LayerFSLogPage } from '@/components/log/layerfs-log-page'
 import { viewTransition } from '@/components/motion/view-transition'
 import { DeleteProjectDialog } from '@/components/projects/delete-project-dialog'
 import { NewProjectDialog } from '@/components/projects/new-project-dialog'
 import { ProjectView } from '@/components/projects/project-view'
 import { ProjectsHome } from '@/components/projects/projects-home'
+import { SandboxWorkspacePage } from '@/components/sandbox/sandbox-workspace-page'
 import { SessionPage } from '@/components/sessions/session-page'
 import { SettingsPage } from '@/components/settings/settings-page'
 import { StoragePage } from '@/components/storage/storage-page'
@@ -31,6 +33,8 @@ const PAGE_LABELS: Record<NavId, string> = {
   storage: 'Storage',
   settings: 'Settings',
   activity: 'Activity',
+  log: 'LayerFS Log',
+  sandbox: 'Sandbox / Workspace',
 }
 
 const home = (): TabTarget => ({ selected: { kind: 'nav', id: 'projects' } })
@@ -139,12 +143,19 @@ export function App() {
       selected: { kind: 'project', id: project },
       location: { tab: 'history', ...(branch ? { branch } : {}), commit: commitId },
     })
+  const openWorkspace = (project: string, workspaceRef: string) =>
+    open({ selected: { kind: 'nav', id: 'sandbox' }, location: { project, workspace: workspaceRef } })
   const openStorageProject = (id: string, from?: string) =>
     viewTransition(() => tabs.openHere({ selected: { kind: 'project', id } }, from ?? t('Storage')))
 
   useEffect(() =>
     setGo((place) => {
-      if ('page' in place) open({ selected: { kind: 'nav', id: place.page }, ...(place.focus ? { location: { focus: place.focus } } : {}) })
+      if ('page' in place) open({
+        selected: { kind: 'nav', id: place.page },
+        ...(place.focus || place.project || place.workspace
+          ? { location: { focus: place.focus, project: place.project, workspace: place.workspace } }
+          : {}),
+      })
       else open({ selected: { kind: 'project', id: place.project }, ...(place.tab ? { location: { tab: place.tab } } : {}) })
     }),
   )
@@ -290,6 +301,27 @@ export function App() {
                 />
               )}
               {page === 'activity' && <ActivityPage key={tab.id} onOpenSession={openSession} onOpenCommit={openProjectCommit} />}
+              {page === 'log' && (
+                <LayerFSLogPage
+                  key={tab.id}
+                  focus={tab.location?.focus}
+                  project={tab.location?.project}
+                  onOpenProject={openProject}
+                  onOpenSession={openSession}
+                  onOpenCommit={openProjectCommit}
+                  onOpenWorkspace={openWorkspace}
+                />
+              )}
+              {page === 'sandbox' && (
+                <SandboxWorkspacePage
+                  key={tab.id}
+                  focus={tab.location?.focus}
+                  project={tab.location?.project}
+                  workspaceRef={tab.location?.workspace}
+                  onOpenProject={openProject}
+                  onOpenSession={openSession}
+                />
+              )}
               {page === 'settings' && <SettingsPage back={pageBack('settings')} />}
             </TabErrorBoundary>
           </main>

@@ -1,6 +1,6 @@
 # App shell, sidebar and window chrome
 
-Source: `src/renderer/src/App.tsx`, `src/renderer/src/components/app-sidebar.tsx`, `src/renderer/src/components/window-bar.tsx`, `src/renderer/src/components/app-shell.css`, `src/renderer/src/components/ui/sidebar.tsx`     Opens from: any route (`#/projects`, `#/storage`, `#/activity`, `#/settings`, `#/projects/<key>`, `#/sessions/<id>`); compact overlay below 1024px width
+Source: `src/renderer/src/App.tsx`, `src/renderer/src/components/app-sidebar.tsx`, `src/renderer/src/components/window-bar.tsx`, `src/renderer/src/components/app-shell.css`, `src/renderer/src/components/ui/sidebar.tsx`     Opens from: any route (`#/projects`, `#/storage`, `#/activity`, `#/log`, `#/sandbox`, `#/settings`, `#/projects/<key>`, `#/sessions/<id>`); compact overlay below 1024px width
 Legend file paths are relative to `src/renderer/src/`; sample names and values in diagrams are illustrative only.
 
 ## Desktop shell (wide, >= 1024px)
@@ -10,10 +10,10 @@ Legend file paths are relative to `src/renderer/src/`; sample names and values i
 | +-[2] AppSidebar -------------------------+  +-[5] WindowBar (only when sidebar closed) -----+ |
 | | LayerFS Connect    [#sidebar-close]     |  | [<] Show sidebar   #sidebar-toggle            | |
 | | +-[3] Main navigation ----------------+ |  |                                               | |
-| | | (icon) Projects   (icon) Storage    | |  +-----------------------------------------------+ |
-| | | (icon) Activity   (icon) Settings   | |  +-[6] main#main-content (TabErrorBoundary) -----+ |
-| | | Fixed 4-item order                  | |  | ProjectsHome / ProjectView / StoragePage      | |
-| | |                                     | |  | ActivityPage / SessionPage / SettingsPage     | |
+| | | Projects / Storage / Activity       | |  +-----------------------------------------------+ |
+| | | LayerFS Log / Sandbox / Settings    | |  +-[6] main#main-content (TabErrorBoundary) -----+ |
+| | | Fixed 6-item order                  | |  | Projects / Project / Storage / Activity       | |
+| | |                                     | |  | Log / Sandbox / Session / Settings            | |
 | | +-------------------------------------+ |  |                                               | |
 | | +-[4] Recent projects ----------------+ |  |                                               | |
 | | | [>] Recent projects  2     [+]      | |  | Single active page inside flex-1 <main>       | |
@@ -32,7 +32,7 @@ Legend file paths are relative to `src/renderer/src/`; sample names and values i
 |---|---|---|---|
 | [1] | Skip link + SidebarProvider | App.tsx:221 | First Tab stop is a shadcn Button asChild anchor to #main-content (App.tsx:223); SidebarProvider at App.tsx:235 |
 | [2] | AppSidebar | components/app-sidebar.tsx:60 | Collapsible sidebar with brand and #sidebar-close (app-sidebar.tsx:143); width 0 and inert when closed |
-| [3] | Main navigation SidebarMenu | components/app-sidebar.tsx:159 | NAV_ITEMS (app-sidebar.tsx:42) fixed order: Projects, Storage, Activity, Settings |
+| [3] | Main navigation SidebarMenu | components/app-sidebar.tsx:159 | NAV_ITEMS fixed order: Projects, Storage, Activity, LayerFS Log, Sandbox / Workspace, Settings |
 | [4] | Recent projects Collapsible group | components/app-sidebar.tsx:180 | Up to 6 newest projects (RECENT_PROJECTS = 6 at app-sidebar.tsx:58) plus New project icon button and per-project Delete action (app-sidebar.tsx:229) |
 | [5] | WindowBar | components/window-bar.tsx:11 | Drag strip; renders #sidebar-toggle only when sidebar.open is false (window-bar.tsx:16) |
 | [6] | main#main-content + TabErrorBoundary | App.tsx:245 | Focusable main landmark (`tabIndex={-1}`) using the `flex-1` height chain; boundary keyed by tab id and selection (App.tsx:246) |
@@ -46,7 +46,7 @@ Skip link: the anchor at `App.tsx:223` calls `event.preventDefault()` (hash rout
 | [icon] LayerFS Connect                                      [#sidebar-close]               |
 +--------------------------------------------------------------------------------------------+
 +-[2] Main navigation SidebarMenu -----------------------------------------------------------+
-| (icon) Projects  (icon) Storage  (icon) Activity  (icon) Settings                          |
+| Projects / Storage / Activity / LayerFS Log / Sandbox / Workspace / Settings               |
 | Projects highlighted on project and session routes too                                     |
 +--------------------------------------------------------------------------------------------+
 +-[3] Recent projects Collapsible group -----------------------------------------------------+

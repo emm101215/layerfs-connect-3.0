@@ -6,7 +6,9 @@ import {
   PanelLeftClose,
   Plus,
   RotateCw,
+  ScrollText,
   Settings,
+  SquareTerminal,
   Trash2,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -33,7 +35,7 @@ import type { ProjectCatalog } from '@/host/use-projects'
 import { useI18n } from '@/i18n'
 import './app-shell.css'
 
-export type NavId = 'projects' | 'storage' | 'settings' | 'activity'
+export type NavId = 'projects' | 'storage' | 'settings' | 'activity' | 'log' | 'sandbox'
 export type Selection =
   | { kind: 'nav'; id: NavId }
   | { kind: 'project'; id: string }
@@ -43,6 +45,8 @@ export const NAV_ITEMS: { id: NavId; label: string; icon: typeof FolderClosed }[
   { id: 'projects', label: 'Projects', icon: FolderClosed },
   { id: 'storage', label: 'Storage', icon: Database },
   { id: 'activity', label: 'Activity', icon: Activity },
+  { id: 'log', label: 'LayerFS Log', icon: ScrollText },
+  { id: 'sandbox', label: 'Sandbox / Workspace', icon: SquareTerminal },
   { id: 'settings', label: 'Settings', icon: Settings },
 ]
 
