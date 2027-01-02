@@ -1,67 +1,39 @@
 /* The window bar: a drag handle above the page, clear of the traffic lights or the
-   window controls (titleBarOverlay, 38px tall); taller when it holds the sidebar button. */
+   window controls (titleBarOverlay, 38px tall). Its height also puts a page's title on one
+   line with the name in the sidebar. */
 .shell-window-bar {
   display: flex;
-  height: 28px;
+  height: 30px;
   align-items: center;
   padding: 0 16px;
-}
-.shell-window-bar[data-platform='mac'][data-sidebar-open='false'] {
-  height: 46px;
-  padding-left: 84px;
 }
 .shell-window-bar[data-platform='other'] {
   height: 38px;
   padding-right: 152px;
 }
 
-.shell-toolbar-button {
-  display: flex;
-  width: 32px;
-  height: 32px;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--radius-composer);
-  color: var(--muted-foreground);
-  outline: none;
-  transition: background var(--dur-fast), color var(--dur-fast), opacity var(--dur-fast);
+/* The sidebar is a rail of icons that opens into names and recent projects. On a narrow
+   window it opens over the page, which keeps the rail's place. */
+.shell-sidebar-wrap {
+  width: var(--rail-width);
+  transition: width var(--dur-base) var(--ease-out-expo);
 }
-.shell-toolbar-button:hover {
-  color: var(--foreground);
-  background: color-mix(in oklab, var(--foreground) 6%, transparent);
+.shell-sidebar-wrap[data-open='true'][data-compact='false'] { width: var(--sidebar-width); }
+.shell-sidebar-wrap .shell-sidebar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--rail-width);
+  overflow: hidden;
+  transition: width var(--dur-base) var(--ease-out-expo);
 }
-.shell-toolbar-button:focus-visible { box-shadow: 0 0 0 2px var(--ring); }
-
-/* Compact renderers use an overlay; desktop windows retain the in-flow column. */
-.shell-sidebar-dismiss { display: none; }
-@media (max-width: 1023px) {
-  .shell-sidebar-wrap {
-    position: fixed;
-    inset: 0 auto 0 0;
-    z-index: 40;
-    max-width: calc(100vw - 56px);
-  }
-  .shell-sidebar-wrap[data-open='true'] { width: 260px; }
-  .shell-sidebar-wrap[data-open='false'] { pointer-events: none; }
-  .shell-sidebar-wrap .shell-sidebar {
-    width: 100%;
-    box-shadow: var(--elev-3, 0 12px 32px rgb(15 23 42 / 12%));
-    background: var(--background) !important;
-  }
-  .shell-sidebar-dismiss {
-    display: block;
-    position: fixed;
-    inset: 0;
-    z-index: 30;
-    width: 100%;
-    height: 100%;
-    border: 0;
-    padding: 0;
-    background: var(--scrim);
-    cursor: pointer;
-  }
-  .shell-sidebar-dismiss:focus-visible { outline: 2px solid var(--ring); outline-offset: -4px; }
+.shell-sidebar-wrap[data-open='true'] .shell-sidebar { width: var(--sidebar-width); }
+.shell-sidebar-wrap[data-open='true'][data-compact='true'] { z-index: 40; }
+.shell-sidebar-wrap[data-open='true'][data-compact='true'] .shell-sidebar { box-shadow: var(--panel-shadow); }
+.shell-sidebar-dismiss {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  background: var(--scrim);
 }
 
 :root[data-platform='darwin'] .shell-sidebar-header { padding-top: 44px; }

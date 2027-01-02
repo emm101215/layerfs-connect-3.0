@@ -1,100 +1,88 @@
 # App shell, sidebar and window chrome
 
-Source: `src/renderer/src/App.tsx`, `src/renderer/src/components/app-sidebar.tsx`, `src/renderer/src/components/window-bar.tsx`, `src/renderer/src/components/app-shell.css`, `src/renderer/src/components/ui/sidebar.tsx`     Opens from: any route (`#/projects`, `#/storage`, `#/activity`, `#/log`, `#/sandbox`, `#/settings`, `#/projects/<key>`, `#/sessions/<id>`); compact overlay below 1024px width
+Source: `src/renderer/src/App.tsx`, `src/renderer/src/components/app-sidebar.tsx`, `src/renderer/src/components/window-bar.tsx`, `src/renderer/src/components/app-shell.css`, `src/renderer/src/components/motion/view-transition.ts`, `src/renderer/src/components/strata/flight.ts`, `src/renderer/src/components/first-use.tsx`, `src/renderer/src/host/start.ts`, `src/renderer/src/data/home.ts`     Opens from: any route (`#/projects`, `#/storage`, `#/activity`, `#/log`, `#/sandbox`, `#/settings`, `#/projects/<key>`, `#/sessions/<id>`); compact overlay below 1024px width
 Legend file paths are relative to `src/renderer/src/`; sample names and values in diagrams are illustrative only.
 
-## Desktop shell (wide, >= 1024px)
+## Rail and open sidebar
 
 ```text
-+-[1] SidebarProvider (h-svh, flex row) ---------------------------------------------------------+
-| +-[2] AppSidebar -------------------------+  +-[5] WindowBar (only when sidebar closed) -----+ |
-| | LayerFS Connect    [#sidebar-close]     |  | [<] Show sidebar   #sidebar-toggle            | |
-| | +-[3] Main navigation ----------------+ |  |                                               | |
-| | | Projects / Storage / Activity       | |  +-----------------------------------------------+ |
-| | | LayerFS Log / Sandbox / Settings    | |  +-[6] main#main-content (TabErrorBoundary) -----+ |
-| | | Fixed 6-item order                  | |  | Projects / Project / Storage / Activity       | |
-| | |                                     | |  | Log / Sandbox / Session / Settings            | |
-| | +-------------------------------------+ |  |                                               | |
-| | +-[4] Recent projects ----------------+ |  |                                               | |
-| | | [>] Recent projects  2     [+]      | |  | Single active page inside flex-1 <main>       | |
-| | | shop                [Delete]        | |  | h1 PageHeader + Tabs / Table / Cards          | |
-| | | billing             [Delete]        | |  |                                               | |
-| | |                                     | |  |                                               | |
-| | | Up to 6 newest projects             | |  |                                               | |
-| | |                                     | |  |                                               | |
-| | +-------------------------------------+ |  |                                               | |
-| |                                         |  +-----------------------------------------------+ |
-| +-----------------------------------------+                                                    |
-+------------------------------------------------------------------------------------------------+
++-[1] rail, 88px --+-[4] main -------------------+   +-[3] open sidebar, 260px ----+
+| [2] <logo>       | page                        |   | <logo> LayerFS Connect  [<] |
+| <Projects>       |                             |   | <i> Projects                |
+| <Storage>        |                             |   | <i> Storage                 |
+| <Activity>       |                             |   | <i> Activity                |
+| <LayerFS Log>    |                             |   | <i> LayerFS Log             |
+| <Sandbox>        |                             |   | <i> Sandbox / Workspace     |
+| <Settings>       |                             |   | <i> Settings                |
+|                  |                             |   | v Recent projects  8  [+]   |
+|                  |                             |   |   atlas-web       [Delete]  |
++------------------+-----------------------------+   +-----------------------------+
 ```
 
 | [n] | Component | file:line | one line |
 |---|---|---|---|
-| [1] | Skip link + SidebarProvider | App.tsx:221 | First Tab stop is a shadcn Button asChild anchor to #main-content (App.tsx:223); SidebarProvider at App.tsx:235 |
-| [2] | AppSidebar | components/app-sidebar.tsx:60 | Collapsible sidebar with brand and #sidebar-close (app-sidebar.tsx:143); width 0 and inert when closed |
-| [3] | Main navigation SidebarMenu | components/app-sidebar.tsx:159 | NAV_ITEMS fixed order: Projects, Storage, Activity, LayerFS Log, Sandbox / Workspace, Settings |
-| [4] | Recent projects Collapsible group | components/app-sidebar.tsx:180 | Up to 6 newest projects (RECENT_PROJECTS = 6 at app-sidebar.tsx:58) plus New project icon button and per-project Delete action (app-sidebar.tsx:229) |
-| [5] | WindowBar | components/window-bar.tsx:11 | Drag strip; renders #sidebar-toggle only when sidebar.open is false (window-bar.tsx:16) |
-| [6] | main#main-content + TabErrorBoundary | App.tsx:245 | Focusable main landmark (`tabIndex={-1}`) using the `flex-1` height chain; boundary keyed by tab id and selection (App.tsx:246) |
+| [1] | AppSidebar | components/app-sidebar.tsx:60 | A rail of icons with names as tooltips; `NAV_ITEMS` (components/app-sidebar.tsx:38) in order Projects, Storage, Activity, LayerFS Log, Sandbox / Workspace, Settings; one capsule moves to the chosen page |
+| [2] | `#sidebar-toggle` | components/app-sidebar.tsx:153 | The logo; on hover or focus it turns into the open-sidebar icon |
+| [3] | Open sidebar | components/app-sidebar.tsx:139 | Names, and up to six recent projects with New project and, on hover, Delete |
+| [4] | main and WindowBar | App.tsx:299 | `WindowBar` is only the drag strip; `main#main-content` holds the one page and is the skip link's target |
 
-Skip link: the anchor at `App.tsx:223` calls `event.preventDefault()` (hash router never sees `#main-content`), focuses `main#main-content` with `preventScroll: true` and scrolls it into view; the next Tab continues into page content. Primary button focus ring is `:root .btn-primary:focus-visible` in `cindy-theme.css:29` (`outline: 2px solid var(--ring)`), and `tokens.css` `--pressed` uses a valid transparent box-shadow color so Input `ring-3` is never invalidated. Page bodies (`ProjectsHome`, `ProjectView`, `StoragePage`, `ActivityPage`, `SessionPage`, `SettingsPage`) use `flex-1` rather than `h-svh` inside `<main>`.
+- Ctrl+B or Cmd+B opens and closes the sidebar. The choice is kept in `connect.sidebar`; the rail is the default.
+- Below 1024px the open sidebar lies over the page (`z-index` 40, scrim 30) while the rail keeps its place. Escape, the scrim or picking a page closes it, and this is not remembered.
+- Focus follows the button that was pressed; focus inside the page stays there.
+- LayerFS Log and Sandbox / Workspace are about a project, which their address names (`?project=`, `&workspace=`). The sidebar leads back to what they were about when they were left, and they have a way back only to what they were opened out of (`linkedBack`, App.tsx:208).
 
-## Sidebar body and compact overlay
+## First use
 
 ```text
-+-[1] SidebarHeader -------------------------------------------------------------------------+
-| [icon] LayerFS Connect                                      [#sidebar-close]               |
-+--------------------------------------------------------------------------------------------+
-+-[2] Main navigation SidebarMenu -----------------------------------------------------------+
-| Projects / Storage / Activity / LayerFS Log / Sandbox / Workspace / Settings               |
-| Projects highlighted on project and session routes too                                     |
-+--------------------------------------------------------------------------------------------+
-+-[3] Recent projects Collapsible group -----------------------------------------------------+
-| [>] Recent projects  2   [New +]                                                           |
-| Rows: [Open project]  [Delete on hover]                                                    |
-+--------------------------------------------------------------------------------------------+
-+-[4] Compact overlay rules (max-width: 1023px) ---------------------------------------------+
-| wrap: fixed left 0, z-index 40, max-width calc(100vw - 56px); scrim: z-index 30            |
-| Escape / scrim / nav click -> setOpen(false); focus returns to #sidebar-toggle             |
-+--------------------------------------------------------------------------------------------+
++-[1] window bar --------------------------------------------------------------+
+|                                     /\                                       |
+|                                    /  \  [2]                                 |
+|                                    \  /                                      |
+|                                     \/                                       |
+|                  [3] This computer has no LayerFS home yet                   |
+|        Initializing creates it here. Workspaces are mounted with WinFsp.     |
+|                                                                              |
+|                     [4] [Initialize LayerFS]  ([Check again])                |
++------------------------------------------------------------------------------+
 ```
 
 | [n] | Component | file:line | one line |
 |---|---|---|---|
-| [1] | SidebarHeader and close button | components/app-sidebar.tsx:135 | `#sidebar-close` (app-sidebar.tsx:143) calls `setOpen(false)`; title shows Ctrl+B or Cmd+B |
-| [2] | Main navigation items | components/app-sidebar.tsx:159 | `SidebarMenu aria-label` from `t('Main navigation')`; project and session selections highlight Projects (`activePage`, app-sidebar.tsx:99) |
-| [3] | Recent projects group | components/app-sidebar.tsx:179 | Collapsible group with count and New project button (`app-sidebar.tsx:191`); rows use `SidebarMenuAction showOnHover` Delete (app-sidebar.tsx:229) |
-| [4] | Compact overlay CSS and scrim | components/app-shell.css:38 | `@media (max-width: 1023px)` fixes `.shell-sidebar-wrap` at `z-index: 40` (`app-shell.css:39`), scrim `z-index: 30` (`app-shell.css:52`); scrim element rendered at `app-sidebar.tsx:120` |
+| [1] | WindowBar | components/first-use.tsx:68 | No sidebar and no page: of an empty home nothing is read |
+| [2] | Slab | components/first-use.tsx:71 | The outline of the first plate; filled with the accent color once the home is there |
+| [3] | Title and reason | components/first-use.tsx:74 | What is the case and one line more; what is in the way comes in the Host's words and with its code (`Reason`, components/first-use.tsx:30) |
+| [4] | One button | components/first-use.tsx:62 | It stays, with the focus, and becomes the next step: `Initializing...`, `Check again` after a failure, `Restart the Host`, a check mark. While the home cannot be initialized it is off and `Check again` stands beside it |
 
-Folding and keyboard model: `ui/sidebar.tsx` handles Ctrl/Cmd+B globally with `event.key.toLowerCase() === 'b'` (`components/ui/sidebar.tsx:100`, works with CapsLock). `App.tsx` `showSidebar` (`App.tsx:72`) persists `connect.sidebar` only when `!matchMedia('(max-width: 1023px)').matches` (`App.tsx:74`), so compact open/close never overwrites the desktop preference. In compact mode `sidebarOpen` starts `false` (`App.tsx:70`); opening focuses `#sidebar-close`, and closing by button, scrim, Escape (`app-sidebar.tsx:88`) or item click moves focus to `#sidebar-toggle` via the `open` effect (`app-sidebar.tsx:78`). Clicking a nav item or recent project in compact mode closes the overlay (`app-sidebar.tsx:114`); Ctrl/Cmd-click or middle-click opens a new app tab without closing it (`app-sidebar.tsx:57`, `167`).
+- Before anything else the Host is asked for `GET /api/capabilities` (`begin`, host/start.ts:206), and reads wait for the answer. `home: uninitialized` shows this page (`homeIn`, data/home.ts:30). Any other answer opens the app, and so does a Host that does not know the address. Something refused with `HomeUninitialized` later has the home asked for again.
+- `POST /api/home/initialize` with `{"kernel":"winfsp"}` goes out only when the button is pressed, and once. Then the capabilities and `GET /api/status` are read, and the app opens on Projects 700 ms later.
+- Failed: `LayerFS could not be initialized`. When the answer was lost, or the home reads as empty after all: `It is not known whether LayerFS was initialized`. Either way it is not sent again until `Check again`, which only reads the capabilities, said how things stand.
+- Off, with the reason: no LayerFS CLI or one that does not fit, a protocol other than `3.0`, a system whose kernel is not known (all but Windows so far).
+
+## A Host that is away
+
+- From `offline` until `connected` nothing is sent, neither reads and polls nor changes (`send`, host/client.ts:136), and only the reader has it started again.
+- A page with something to show has one notice over it with the reason and `Restart the Host` (`HostNotice`, components/projects/states.tsx:184); parts that were not read say only `Not read yet`. With nothing to show, `LoadError` has that button in place of Retry. Nothing else offers to try again meanwhile.
+- However often it is pressed, it restarts once. The button says `Restarting the Host...` until something can be read, or the notice says `The Host could not be started again` and why.
+- Once it is back its home is asked for, and then what is on screen is read again, and nothing else (`onReadable`, host/start.ts:55). A change confirmed meanwhile was not sent, says so, and is never sent by itself.
+- A read that fails while the Host is connected (`CliUnavailable`, `Busy`) keeps its Retry.
+
+## From one page to the next
+
+- `viewTransition` (components/motion/view-transition.ts:67) cross-fades the page. What was pressed does not fade: an element marked `data-carry="<part>:<id>"` on both pages is one element that travels. A line's name becomes the page's title, the old title becomes the back button, and back the same way.
+- Of several marked alike in a list, going back returns to the one that was pressed.
+- Plates travel on their own (`useLeavePlates`, `takePlates` and `flyFrom`, components/strata/flight.ts:29): a page notes where its plates are before it goes, and the next one starts the same plates from there. A Store's plate opens into its projects' plates, a project's into its versions.
+- `useKept` and `useKeptScroll` (lib/use-kept.ts:8) keep a page's search, filters, opened lines and scroll position.
 
 ## States
 
-Recent projects loading: two `Skeleton` rows inside `aria-busy="true"` with `aria-label` `Loading projects` (`app-sidebar.tsx:207`). Error with no cached projects: inline `Projects unavailable` message with `Retry` button (`app-sidebar.tsx:199`). Empty: `No projects yet` muted text (`app-sidebar.tsx:212`). Project rows never wrap or push width: names use `truncate` with a full `Store / name` `title` tooltip (`app-sidebar.tsx:223`). Sidebar has no footer (`SidebarFooter` and `HostStatusBadge` are not rendered): bridge reconnecting or degraded LayerFS states surface as `AsyncBanner kind="reconnecting"` / `stale` and `LoadError` / `Unavailable` + `Retry` on the active page itself.
+Recent projects: two `Skeleton` rows and no count while reading, `Projects unavailable` with Retry when it failed (without it while the Host is away), `No projects yet` when there are none.
 
 ## Menus and dialogs
 
-```text
-+-[1] Delete project AlertDialog -----------------------------------------+
-| Delete project?  (Trash2 media icon)                                                 |
-| Permanently deletes project and history from Store <store>.                          |
-| Facts dl: Object (name + key) | Current status Badges | Impact                       |
-| StoreLine + shared-Store note; open Sandboxes Alert when present                     |
-| Failure: LoadError + Refusal (uncertain result preserved)                            |
-| Footer: [Cancel]  [Delete project] / [Close N Sandboxes and delete]                  |
-| After failed close: [Force close and delete]                                         |
--------------------------------------------------------------------------+
-```
-
-| [n] | Component | file:line | one line |
-|---|---|---|---|
-| [1] | DeleteProjectDialog | components/projects/delete-project-dialog.tsx:90 | Global AlertDialog mounted once in `App.tsx:305` when `deleteTarget` is set; closes tabs of the deleted project on success (`App.tsx:310`); full state diagram in `projects.md` |
-
-`NewProjectDialog` is also mounted once globally in `App.tsx:298` (triggered by the sidebar `+` button or `New project` on Projects/Storage); its diagram is in `projects.md`. There is no Delete chat AlertDialog and no SettingsDialog.
+`NewProjectDialog` and `DeleteProjectDialog` are mounted once, here (App.tsx:382); they are drawn in `projects.md`.
 
 ## Notes
 
-- Sidebar contains no Chat item, New chat button, Recent sessions group, Machines item, Backup entry, Agents idle label, StorageActivityLine, status dots or glow classes.
-- Only one `id="sidebar-toggle"` exists at a time (`window-bar.tsx:19`, unmounted while open); `#sidebar-close` (`app-sidebar.tsx:143`) is a distinct id inside the open sidebar.
-- `?mac=1` (or `?mac`) before the hash sets `window.connect.platform` to `darwin` (`src/renderer/preview-bridge.ts:39`) and `<html data-platform="darwin">` (`main.tsx:9`), exercising macOS titlebar inset (`app-shell.css:9`, height 46px when sidebar closed) and `sidebar-material` tokens.
-- Native titlebar overlay, vibrancy and system menus live in `src/main/index.ts:186-191`; browser preview approximates spacing and material tokens only.
+- No Chat, Machines or Backup entries, status lights or footer.
+- `?mac=1` before the hash shows the macOS inset: the rail starts 44px down, clear of the traffic lights.
+- The titlebar overlay, vibrancy and system menus live in `src/main/index.ts`; the browser preview cannot show them.

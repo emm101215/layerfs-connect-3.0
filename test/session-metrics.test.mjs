@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { sessionMetrics } from '../src/renderer/src/components/sessions/session-metrics.ts'
+import { agentOf, sessionMetrics } from '../src/renderer/src/components/sessions/session-metrics.ts'
 
 const session = (over = {}) => ({
   id: 's-1',
@@ -40,4 +40,13 @@ test('partial trace without session totals labels window counts explicitly', () 
 test('missing trace falls back to execution turns and usage tool calls', () => {
   const m = sessionMetrics(session(), undefined)
   assert.deepEqual(m, { turns: 42, toolCalls: 128, turnsSource: 'execution', toolCallsSource: 'usage' })
+})
+
+test('who ran it is the recorded model, else the first agent of the trace; a Host that names no agents is no error', () => {
+  const agents = [{ name: 'child', parent: 'builder', state: 'done' }, { name: 'builder', parent: null, state: 'done' }]
+  assert.equal(agentOf(session({ provider: 'acme', modelId: 'm-1' }), page({ agents })), 'acme m-1')
+  assert.equal(agentOf(session(), page({ agents })), 'builder')
+  const { agents: _, ...unnamed } = page()
+  assert.equal(agentOf(session(), unnamed), null)
+  assert.equal(agentOf(session(), undefined), null)
 })

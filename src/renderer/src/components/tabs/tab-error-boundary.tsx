@@ -1,7 +1,7 @@
 // A page that throws while rendering takes down only its own tab: the tab
 // strip, the sidebar and the other tabs keep working, and the tab offers a reload.
 import { Component, type ReactNode } from 'react'
-import { RotateCw } from 'lucide-react'
+import { ArrowsRotate } from '@/components/icons'
 
 import { Button } from '@/components/ui/button'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -36,7 +36,7 @@ export class TabErrorBoundary extends Component<Props, State> {
           <AlertDescription className="max-w-md text-sm text-muted-foreground">{error.message}</AlertDescription>
           <div className="mt-3 flex justify-center">
         <Button variant="outline" size="sm" onClick={() => this.setState({ error: null })}>
-          <RotateCw data-icon="inline-start" />
+          <ArrowsRotate data-icon="inline-start" />
           {t('Reload page')}
         </Button>
           </div>

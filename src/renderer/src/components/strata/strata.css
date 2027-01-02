@@ -1,0 +1,57 @@
+/* The stack of plates shared by the Projects page and a project's History. */
+.slab {
+  --solid: 1;
+  --accent-on: 0;
+  transition:
+    transform var(--dur-xslow) var(--ease-out-expo),
+    opacity var(--dur-base) var(--ease-out-soft);
+}
+.slab[data-tone='accent'] { --accent-on: 1; }
+/* Saved after the time being shown: an outline only. */
+.slab[data-tone='future'] { --solid: 0; }
+
+.slab-outline { fill: transparent; stroke: var(--slab-line); stroke-width: 1; }
+.slab-solid { opacity: var(--solid); transition: opacity var(--dur-base) var(--ease-out-soft); }
+.slab-accent { opacity: var(--accent-on); transition: opacity var(--dur-base) var(--ease-out-soft); }
+.slab-solid .slab-side { fill: var(--slab-side); }
+.slab-solid .slab-top { fill: var(--slab-top); stroke: var(--slab-line); stroke-width: 1; }
+.slab-accent .slab-side { fill: var(--primary-pressed); }
+.slab-accent .slab-top { fill: var(--primary); }
+.slab-tile { fill: var(--primary-foreground); fill-opacity: 0.18; }
+
+/* A plate's label and the line that ties it to its plate move with it. `--near` is 1 on the
+   version shown and falls to 0 one version away. */
+.stratum-label {
+  --near: 0;
+  color: color-mix(in srgb, var(--primary) calc(var(--near) * 100%), var(--muted-foreground));
+  font-weight: calc(400 + 100 * var(--near));
+  transition:
+    transform var(--dur-xslow) var(--ease-out-expo),
+    opacity var(--dur-base) var(--ease-out-soft);
+}
+.stratum-label[data-on='true'] { --near: 1; }
+.stratum-label::before {
+  content: '';
+  flex: none;
+  width: var(--lead, 28px);
+  height: 1.5px;
+  margin-right: 12px;
+  background: color-mix(in srgb, var(--primary) calc(var(--near) * 100%), var(--slab-line));
+}
+.stratum-label[data-side='left'] { flex-direction: row-reverse; }
+.stratum-label[data-side='left']::before { margin-right: 0; margin-left: 12px; }
+
+/* History moves its plates itself, every frame, so nothing there waits on a transition. */
+.strata-view :is(.slab, .stratum-label, .slab-solid, .slab-accent) { transition: none; }
+
+/* A timeline longer than its box goes out of sight at the edge, so no word there is cut through. */
+@property --cut-left { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --cut-right { syntax: '<length>'; inherits: false; initial-value: 0px; }
+.timeline-box {
+  mask-image: linear-gradient(to right, transparent, black var(--cut-left), black calc(100% - var(--cut-right)), transparent);
+  animation: timeline-cut-left linear both, timeline-cut-right linear both;
+  animation-timeline: scroll(self inline), scroll(self inline);
+  animation-range: 0 48px, calc(100% - 48px) 100%;
+}
+@keyframes timeline-cut-left { to { --cut-left: 48px; } }
+@keyframes timeline-cut-right { from { --cut-right: 48px; } }

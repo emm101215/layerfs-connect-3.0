@@ -6,7 +6,7 @@ import type { CSSProperties } from 'react'
 
 import { CountBytes } from '@/components/projects/store-visuals'
 import { Badge } from '@/components/ui/badge'
-import { CheckCircle2, TriangleAlert } from 'lucide-react'
+import { AlertTriangle, CheckCircle } from '@/components/icons'
 import { cn } from '@/lib/utils'
 
 import '@/components/storage/storage.css'
@@ -79,14 +79,14 @@ export function DiskGauge({
                 low ? 'border-warning/30 bg-warning/10 text-warning' : 'border-success/25 bg-success/[0.06] text-success',
               )}
             >
-              {low ? <TriangleAlert aria-hidden="true" /> : <CheckCircle2 aria-hidden="true" />}
+              {low ? <AlertTriangle aria-hidden="true" /> : <CheckCircle aria-hidden="true" />}
               {low ? t("Low Space") : t("Healthy")}
             </Badge>
           )}
         </dt>
         <dd className="mt-2">
           <div className="flex items-baseline gap-2">
-            <span className={cn('text-2xl font-medium tracking-tight tabular-nums', low ? 'text-warning' : 'text-foreground')}>
+            <span className={cn('text-lg font-semibold tracking-tight tabular-nums', low ? 'text-warning' : 'text-foreground')}>
               {free === null ? (
                 <span className="text-base font-medium text-muted-foreground">{unknown}</span>
               ) : (
@@ -105,7 +105,7 @@ export function DiskGauge({
               style={{ left: `${(LOW_DISK / GAUGE_TOP) * 100}%` }}
             />
           </div>
-          <div className="mt-1.5 flex items-center justify-between gap-2 text-sm text-muted-foreground tabular-nums">
+          <div className="mt-2 flex items-center justify-between gap-2 text-sm text-muted-foreground tabular-nums">
             <span>{t("0 GB")}</span>
             <span className="text-sm font-medium text-muted-foreground">
               {free !== null ? t("{value1}% of 100 GB scale", {value1: percent}) : t("Offline")}

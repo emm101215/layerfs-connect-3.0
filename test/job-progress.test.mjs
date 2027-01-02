@@ -126,12 +126,12 @@ test("a card shows its running job, a failure until dismissed, and a success for
   assert.equal(m.cardJob([bad], 'other', none), undefined)
 })
 
-test('the header and sidebar count running jobs and undismissed failures, one per Store', () => {
-  const fail = (id, store, started) => job({ id, store, started, ended: started + 1, error: { code: 'Failed', message: 'x', phase: 'send' } })
-  const jobs = [job({ id: 'r', store: 'a' }), fail('f', 'b', 10), fail('old', 'c', 10), job({ id: 'again', store: 'c', started: 20, ended: 30 })]
-  // c's failure was followed by a push that ended well: it no longer counts
-  assert.deepEqual(m.jobCounts(jobs, new Set()), { running: 1, failed: 1, unknown: 0 })
-  assert.deepEqual(m.jobCounts(jobs, new Set(['f'])), { running: 1, failed: 0, unknown: 0 })
+test('a job is as far along as its bar: the byte steps weigh the most, and a move is two runs', () => {
+  assert.equal(m.jobShare(job({ phase: 'check', done: null, total: null })), 0)
+  // check and snapshot are done, and half of send, which is eight times as wide
+  assert.equal(m.jobShare(job({ phase: 'send', done: 500, total: 1_000 })), (1 + 1 + 4) / 14)
+  assert.equal(m.jobShare(job({ kind: 'move', half: 'push', phase: 'check', done: null, total: null })), 0.5)
+  assert.equal(m.jobShare(job({ phase: 'retire', ended: 5_000 })), 1)
 })
 
 test('unknown and interrupted ended jobs never read as success, even when an error field is present', () => {
@@ -160,8 +160,5 @@ test('uncertain ended jobs stay on their card until inspected and dismissed', ()
     const uncertain = job({ id: `u-${outcome}`, ended: 100_000, outcome, phase: 'record' })
     assert.equal(m.cardJob([uncertain], 'mobile', none, 100_000 + m.SHOW_DONE_MS * 10)?.id, uncertain.id)
     assert.equal(m.cardJob([uncertain], 'mobile', new Set([uncertain.id]), 100_000 + m.SHOW_DONE_MS), undefined)
-    assert.deepEqual(m.jobCounts([uncertain], none), { running: 0, failed: 0, unknown: 1 })
-    const withError = { ...uncertain, id: `err-${outcome}`, error: { code: 'Unknown', message: 'lost', phase: 'record' } }
-    assert.deepEqual(m.jobCounts([withError], none), { running: 0, failed: 0, unknown: 1 })
   }
 })

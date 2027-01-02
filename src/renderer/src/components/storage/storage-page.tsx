@@ -1,23 +1,24 @@
-import { HardDrive, Plus, RotateCw, TriangleAlert, Unplug } from 'lucide-react'
+import { AlertTriangle, ArrowsRotate, HardDrive, Plus } from '@/components/icons'
 import { useEffect, useMemo, useState } from 'react'
 
+import { Collapse } from '@/components/motion/collapse'
 import { PageHeader } from '@/components/motion/page-header'
-import { AsyncBanner, Empty, LoadError, Loading } from '@/components/projects/states'
+import { AsyncBanner, Empty, HostNotice, LoadError, Loading } from '@/components/projects/states'
 import { Refusal } from '@/components/refusal'
 import { ConfirmByName } from '@/components/storage/dialogs/confirm-by-name'
-import { DoctorBadge, DoctorFindings, useDoctor } from '@/components/storage/needs-attention'
+import { DoctorButton, DoctorFindings, useDoctor } from '@/components/storage/needs-attention'
 import { NewDialog } from '@/components/storage/new-dialog'
-import { Notice } from '@/components/storage/notice'
-import { type StorageDialog, StorageDialogs } from '@/components/storage/storage-dialogs'
-import { flashStore, JobsChip, useNow } from '@/components/storage/job-progress'
-import { inHome, StoreCard } from '@/components/storage/store-card'
+import { Notice } from '@/components/shared/notice'
+import { PlaceSheet, type StorageDialog } from '@/components/storage/storage-dialogs'
+import { useNow } from '@/components/storage/job-progress'
+import { StoreRow as Row } from '@/components/storage/store-row'
 import { StorePage } from '@/components/storage/store-page'
-import { useHostBridgeState } from '@/components/shared/host-status-badge'
+import { StrataColumn } from '@/components/strata/strata-column'
 import { focusOf } from '@/components/tabs/go'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent } from '@/components/ui/card'
-import { bytes } from '@/data/format'
-import { cardJob, jobCounts, jobUncertain } from '@/data/job-progress'
+import { biggestFirst, exactOf, scaled } from '@/data/exact'
+import { allBytes, bytes } from '@/data/format'
+import { cardJob } from '@/data/job-progress'
 import { host, onHostEvent, onProjectsChanged } from '@/host/client'
 import { dismissJob, seedJobs, useStorageJobs } from '@/host/storage-jobs'
 import { useHostQuery, usePoll } from '@/host/use-host'
@@ -27,18 +28,20 @@ import type { MachineSandbox, StorageJob, StoreRow } from '@shared/host-api'
 
 import '@/components/storage/storage.css'
 
-const byName = (a: StoreRow, b: StoreRow) => a.name.localeCompare(b.name)
-const sizeOf = (list: StoreRow[]) => list.reduce((n, s) => n + (s.size?.bytes ?? 0), 0)
+const sizeOf = (s: StoreRow) => exactOf(s.size?.bytes)
+const bySize = (a: StoreRow, b: StoreRow) => biggestFirst(sizeOf(a), sizeOf(b)) || a.name.localeCompare(b.name)
 
-const GRID = 'grid grid-cols-[repeat(auto-fill,minmax(17.5rem,1fr))] gap-4'
+/** The biggest Store's plate, and the thinnest one that still reads as a plate. */
+const THICK = 64
+const THIN = 6
 
 interface StoragePageProps {
   catalog: ProjectCatalog
-  onOpenProject?: (key: string, from?: string) => void
+  onOpenProject: (key: string, from?: string) => void
   focus?: string
   onAddProject?: (store: string) => void
-  onOpenStore?: (name: string | null, newTab?: boolean) => void
-  back?: { label: string; onBack: () => void }
+  onOpenStore: (name: string | null) => void
+  back?: { label: string; onBack: () => void; carry?: string }
 }
 
 export function StoragePage({ catalog, onOpenProject, onAddProject, onOpenStore, focus, back }: StoragePageProps) {
@@ -51,7 +54,6 @@ export function StoragePage({ catalog, onOpenProject, onAddProject, onOpenStore,
   const machinesRead = useHostQuery(() => host.machines(), [look])
   const doctor = useDoctor(checks)
   const known = useStorageJobs()
-  const bridge = useHostBridgeState()
   const now = useNow(10_000)
   const [doctorOpen, setDoctorOpen] = useState(false)
   const [dialog, setDialog] = useState<StorageDialog | null>(null)
@@ -92,11 +94,9 @@ export function StoragePage({ catalog, onOpenProject, onAddProject, onOpenStore,
   }, [storage.data])
   const allJobs = useMemo(() => known.jobs.filter((j) => j.kind !== 'backup' && j.kind !== 'restore'), [known.jobs])
   const jobOf = (store: string) => cardJob(allJobs, store, known.dismissed, now)
-  const counts = jobCounts(allJobs, known.dismissed)
-  const jobStore = (counts.running ? allJobs.find((j) => !j.ended) : allJobs.find((j) => j.ended && (j.error || jobUncertain(j)) && !known.dismissed.has(j.id)))?.store
   const bridgeBanners = (
     <>
-      {bridge.state === 'reconnecting' && <AsyncBanner kind="reconnecting" detail={bridge.lastError ?? undefined} />}
+      <HostNotice shown={!!view} />
       {view && storage.error && (
         <AsyncBanner
           kind="stale"
@@ -111,10 +111,10 @@ export function StoragePage({ catalog, onOpenProject, onAddProject, onOpenStore,
     if (j.kind === 'pull') return host.pullStore(j.store)
     return host.moveStore(j.store, j.target)
   }
-  const stores = useMemo(() => [...(view?.stores ?? [])].sort(byName), [view])
-  const sqlite = stores.filter((s) => s.kind === 'sqlite')
-  const total = sizeOf(sqlite)
-  const ordered = [...sqlite.filter(inHome), ...sqlite.filter((s) => !inHome(s)).sort((a, b) => (a.machine ?? '').localeCompare(b.machine ?? '') || byName(a, b)), ...stores.filter((s) => s.kind === 'postgresql')]
+  const stores = useMemo(() => [...(view?.stores ?? [])].sort(bySize), [view])
+  const measured = stores.flatMap((s) => sizeOf(s) ?? [])
+  const largest = measured[0] ?? 0n
+  const total = measured.reduce((sum, size) => sum + size, 0n)
   const sandboxes = useMemo(() => {
     const read = machinesRead.data
     const m = read?.available ? read : null
@@ -137,28 +137,10 @@ export function StoragePage({ catalog, onOpenProject, onAddProject, onOpenStore,
     }),
   })
 
-  const cards = (list: StoreRow[]) => (
-    <div className={GRID}>
-      {list.map((s, i) => (
-        <StoreCard
-          key={s.name}
-          index={Math.min(i, 12)}
-          store={s}
-          machine={view?.machines.find((m) => m.name === s.machine)}
-          job={jobOf(s.name)}
-          sandboxes={sandboxes}
-          onOpenProject={onOpenProject && ((key: string) => onOpenProject(key))}
-          onOpen={onOpenStore && ((newTab) => onOpenStore(s.name, newTab))}
-          on={actionsFor(s)}
-        />
-      ))}
-    </div>
-  )
-
   const dialogs = (
     <>
       <NewDialog open={newOpen} onOpenChange={setNewOpen} onChanged={done} />
-      <StorageDialogs dialog={dialog} onClose={() => setDialog(null)} done={done} />
+      {dialog && <PlaceSheet dialog={dialog} onClose={() => setDialog(null)} done={done} />}
       <ConfirmByName
         open={!!removing}
         onOpenChange={(o) => !o && setRemoving(null)}
@@ -174,7 +156,6 @@ export function StoragePage({ catalog, onOpenProject, onAddProject, onOpenStore,
       <ConfirmByName
         open={!!disconnecting}
         onOpenChange={(o) => !o && setDisconnecting(null)}
-        icon={Unplug}
         title={t('Disconnect the PostgreSQL Store {name}?', { name: disconnecting ?? '' })}
         body={t('This home forgets the Store and its projects. The database and its data stay; connect it again to use them.')}
         action={t('Disconnect')}
@@ -186,30 +167,33 @@ export function StoragePage({ catalog, onOpenProject, onAddProject, onOpenStore,
     </>
   )
 
+  const notices = (
+    <>
+      {bridgeBanners}
+      {failed !== null && (
+        <Notice tone="danger" icon={AlertTriangle} title={t('Refused')} actions={<Button size="sm" variant="ghost" onClick={() => setFailed(null)}>{t('Dismiss')}</Button>}>
+          <Refusal error={failed} />
+        </Notice>
+      )}
+    </>
+  )
+
   if (detail && view)
     return (
       <div className="@container/storage flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
-        <div className="mx-auto flex w-full min-w-0 max-w-5xl flex-col gap-4 px-6 pt-6 pb-12 @min-[56rem]/workspace:px-8">
-          {bridgeBanners}
-          {failed !== null && (
-            <Notice tone="danger" icon={TriangleAlert} title={t('Refused')} actions={<Button size="sm" variant="ghost" className="rounded-lg px-2.5" onClick={() => setFailed(null)}>{t('Dismiss')}</Button>}>
-              <Refusal error={failed} />
-            </Notice>
-          )}
-          <StorePage
-            key={detail}
-            name={detail}
-            view={view}
-            job={jobOf(detail)}
-            jobs={allJobs.filter((j) => j.store === detail)}
-            sandboxes={sandboxes}
-            catalog={catalog}
-            actions={actionsFor}
-            onBack={() => onOpenStore?.(null)}
-            back={back}
-            onOpenProject={onOpenProject && ((key: string) => onOpenProject(key, detail))}
-          />
-        </div>
+        <StorePage
+          key={detail}
+          name={detail}
+          view={view}
+          job={jobOf(detail)}
+          jobs={allJobs.filter((j) => j.store === detail)}
+          sandboxes={sandboxes}
+          catalog={catalog}
+          actions={actionsFor}
+          back={back ?? { label: t('Storage'), onBack: () => onOpenStore(null), carry: 'title:storage' }}
+          onOpenProject={(key) => onOpenProject(key, detail)}
+          notices={notices}
+        />
         {dialogs}
       </div>
     )
@@ -218,70 +202,44 @@ export function StoragePage({ catalog, onOpenProject, onAddProject, onOpenStore,
     <div className="@container/storage flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
       <PageHeader
         sticky
-        className="page-header-solid"
-        width="max-w-5xl"
+        className="reveal-host"
+        width="max-w-none"
         title={t('Storage')}
+        carry="title:storage"
         badges={
-          view && (counts.running > 0 || counts.failed > 0 || counts.unknown > 0) ? (
-            <JobsChip
-              running={counts.running}
-              failed={counts.failed}
-              unknown={counts.unknown}
-              onShow={jobStore ? () => requestAnimationFrame(() => flashStore(jobStore)) : undefined}
-            />
-          ) : undefined
+          <>
+            {measured.length > 0 && <span className="text-base text-muted-foreground tabular-nums" title={allBytes(total)}>{bytes(total)}</span>}
+            <DoctorButton read={doctor} open={doctorOpen} onToggle={() => setDoctorOpen(!doctorOpen)} />
+          </>
         }
         actions={
-          <div className="flex items-center gap-2">
-            <Button size="sm" className="rounded-lg" onClick={() => setNewOpen(true)}>
-              <Plus data-icon="inline-start" />
-              {t('New Store')}
-            </Button>
-            <Button variant="outline" size="icon-sm" className="rounded-lg" aria-label={t('Refresh')} title={t('Refresh')} onClick={refresh}>
-              <RotateCw />
-            </Button>
-          </div>
+          <>
+            <Button variant="ghost" size="icon" className="reveal-action text-muted-foreground" aria-label={t('Refresh')} title={t('Refresh')} onClick={refresh}><ArrowsRotate aria-hidden="true" /></Button>
+            <Button onClick={() => setNewOpen(true)}><Plus data-icon="inline-start" />{t('New Store')}</Button>
+          </>
         }
       />
-      <div className="mx-auto flex w-full min-w-0 max-w-5xl flex-col gap-4 px-6 pt-2 pb-12 @min-[56rem]/workspace:px-8">
-        {bridgeBanners}
+      <div className="mx-auto flex w-full min-w-0 max-w-none flex-col gap-8 px-8 pt-1 pb-12 @min-[56rem]/workspace:px-12">
+        {notices}
+        <Collapse open={doctorOpen}><DoctorFindings read={doctor} /></Collapse>
         {!view ? (
-          storage.error ? <LoadError error={storage.error} what={t('Storage')} onRetry={storage.reload} /> : <Loading label={t('Reading the Stores')} />
+          storage.error ? <LoadError error={storage.error} what={t('Storage')} onRetry={storage.reload} retrying={storage.loading} /> : <Loading label={t('Reading the Stores')} />
+        ) : stores.length === 0 ? (
+          <Empty icon={HardDrive} title={t('No Stores yet')} />
         ) : (
-          <>
-            {failed && (
-              <Notice tone="danger" icon={TriangleAlert} title={t('Refused')} actions={<Button size="sm" variant="ghost" className="rounded-lg px-2.5" onClick={() => setFailed(null)}>{t('Dismiss')}</Button>}>
-                <Refusal error={failed} />
-              </Notice>
-            )}
-
-            {(sqlite.length > 0 || doctorOpen || doctor.error || (doctor.data?.findings.length ?? 0) > 0) && (
-              <Card size="sm" className="py-0">
-                <CardContent className="flex min-h-12 flex-wrap items-center justify-between gap-3 px-4 py-2.5">
-                  <span className="text-sm tabular-nums text-muted-foreground">
-                    {sqlite.length > 0 && t(sqlite.length === 1 ? '{size} in 1 sqlite Store' : '{size} in {n} sqlite Stores', { size: bytes(total), n: sqlite.length })}
-                  </span>
-                  <DoctorBadge read={doctor} open={doctorOpen} onToggle={() => setDoctorOpen(!doctorOpen)} />
-                </CardContent>
-              </Card>
-            )}
-            {doctorOpen && <DoctorFindings read={doctor} />}
-
-            {stores.length === 0 ? (
-              <Empty
-                icon={HardDrive}
-                title={t('No Stores yet')}
-                className="rounded-2xl"
-                action={
-                  <Button size="sm" className="rounded-lg" onClick={() => setNewOpen(true)}>
-                    <Plus data-icon="inline-start" /> {t('New Store')}
-                  </Button>
-                }
-              />
-            ) : (
-              <section aria-label={t('Stores')}>{cards(ordered)}</section>
-            )}
-          </>
+          <StrataColumn
+            label={t('Stores')}
+            plates={stores.map((s) => {
+              const size = sizeOf(s)
+              return {
+                id: `store:${s.name}`,
+                depth: size === null ? THIN : Math.max(THIN, Math.round(scaled(size, largest, THICK))),
+                hollow: size === null,
+                onOpen: () => onOpenStore(s.name),
+                row: (open) => <Row store={s} machine={view.machines.find((m) => m.name === s.machine)} job={jobOf(s.name)} on={actionsFor(s)} onOpen={open} />,
+              }
+            })}
+          />
         )}
       </div>
 

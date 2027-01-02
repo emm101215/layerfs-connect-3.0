@@ -8,6 +8,10 @@ export interface SessionMetrics {
   toolCallsSource: 'trace' | 'usage' | 'execution' | 'trace-window' | 'none'
 }
 
+/** Who ran the Session, as far as that was recorded. */
+export const agentOf = (session: SessionRecordDetail, trace?: TracePage): string | null =>
+  [session.provider, session.modelId].filter(Boolean).join(' ') || trace?.agents?.find(({ parent }) => parent === null)?.name || null
+
 /** Session summary counts: only a complete Trace page supplies session-wide trace totals. */
 export function sessionMetrics(session: SessionRecordDetail, trace?: TracePage): SessionMetrics {
   const records = trace?.records ?? []

@@ -1,271 +1,62 @@
-import { useEffect, useState } from 'react'
-import { CheckCircle2, CircleOff, FolderTree, GitBranch, HelpCircle, PlugZap, RefreshCw, Trash2, Unplug } from 'lucide-react'
-import type { BranchInfo, SandboxInfo, WorkspaceInfo } from '@shared/host-api'
+// Workspaces: what is mounted for this project right now. That there is nothing is said only once
+// every Sandbox said so itself; one that does not say keeps a line of its own.
+import { useEffect, useRef, useState } from 'react'
 
-import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog'
-import { Empty, LoadError, Loading, uncertainError } from '@/components/projects/states'
-import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
-import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { shortId } from '@/data/format'
-import { host } from '@/host/client'
-import { useHostQuery } from '@/host/use-host'
+import { FolderConnection } from '@/components/icons'
+import { useFlip } from '@/components/motion/flip'
+import { EndMount, type Ending } from '@/components/projects/end-mount'
+import { MountLine, needsLine, SandboxLine } from '@/components/projects/mount-lines'
+import { Empty, LoadError, Loading } from '@/components/projects/states'
+import { LineGroup, Lines } from '@/components/shared/lines'
+import { askAgain, dismiss, isEmpty, openMounts, readMounts, rowsOf, useMounts } from '@/host/use-mounts'
 import { useI18n } from '@/i18n'
 
-interface StatusEntry {
-  data?: Record<string, unknown>
-  error?: Error
-}
-
-interface WorkspaceRowItem {
-  sandbox: SandboxInfo
-  ws: WorkspaceInfo
-}
-
-export function WorkspacesTab({ project, branches, onOpenCommit }: {
+interface WorkspacesTabProps {
   project: string
-  branches?: BranchInfo[]
+  /** Goes up when the reader asks for what is newest: Sandboxes are asked only when someone wants to know. */
+  asks?: number
   onOpenCommit?: (branch: string | undefined, commitId: string) => void
-}) {
+}
+
+export function WorkspacesTab({ project, asks = 0, onOpenCommit }: WorkspacesTabProps) {
   const { t } = useI18n()
-  const query = useHostQuery(() => host.projectSandboxes(project), [project])
-  const [statuses, setStatuses] = useState<Record<string, StatusEntry>>({})
-  const [tick, setTick] = useState(0)
-  const [confirm, setConfirm] = useState<{ item: WorkspaceRowItem; mode: 'unmount' | 'discard' } | null>(null)
-  const [pending, setPending] = useState(false)
-  const [actionError, setActionError] = useState<Error | null>(null)
+  const mounts = useMounts(project)
+  const [ending, setEnding] = useState<Ending | null>(null)
+  const list = useRef<HTMLUListElement>(null)
+  useFlip(list, { leave: true })
 
-  const sandboxes = query.data ?? []
-  const rows: WorkspaceRowItem[] = sandboxes.flatMap((sandbox) =>
-    (sandbox.workspaces ?? []).map((ws) => ({ sandbox, ws })),
-  )
-
+  useEffect(() => { void openMounts(project) }, [project])
+  const heard = useRef(asks)
   useEffect(() => {
-    let cancelled = false
-    const all = rows.map((r) => r.ws)
-    setStatuses({})
-    if (all.length === 0) return
-    let index = 0
-    const worker = async () => {
-      while (index < all.length) {
-        const ws = all[index++]
-        try {
-          const data = await host.workspaceStatus(ws.ws)
-          if (!cancelled) setStatuses((prev) => ({ ...prev, [ws.ws]: { data } }))
-        } catch (err) {
-          if (!cancelled) setStatuses((prev) => ({ ...prev, [ws.ws]: { error: err instanceof Error ? err : new Error(String(err)) } }))
-        }
-      }
-    }
-    void Promise.all(Array.from({ length: Math.min(4, all.length) }, worker))
-    return () => { cancelled = true }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query.data, tick])
+    if (asks === heard.current) return
+    heard.current = asks
+    void readMounts(project)
+  }, [asks, project])
 
-  const reloadAll = () => {
-    setTick((n) => n + 1)
-    query.reload()
-  }
-
-  const dirtyCountOf = (ws: WorkspaceInfo, status?: StatusEntry): number | null => {
-    const direct = ws.dirty
-    if (direct && typeof direct.entries === 'number') return direct.entries
-    const raw = status?.data?.dirty
-    if (raw && typeof raw === 'object' && typeof (raw as { entries?: unknown }).entries === 'number') return (raw as { entries: number }).entries
-    if (typeof raw === 'number') return raw
-    return null
-  }
-
-  const pendingMergeOf = (ws: WorkspaceInfo, status?: StatusEntry): boolean | null => {
-    if (typeof ws.pendingMerge === 'boolean') return ws.pendingMerge
-    const raw = status?.data?.pending_merge ?? status?.data?.pendingMerge
-    return typeof raw === 'boolean' ? raw : null
-  }
-
-  const commitOf = (ws: WorkspaceInfo): string | null =>
-    ws.root ?? branches?.find((b) => b.name === ws.branch)?.head ?? ws.base ?? null
-
-  const mountOf = (sandbox: SandboxInfo): { label: string; kind: 'mounted' | 'closed' | 'unknown' } => {
-    if (sandbox.refusal) return { label: t('Unknown (read refused)'), kind: 'unknown' }
-    if (['running', 'ready', 'mounted', 'open'].includes(sandbox.state)) return { label: t('Mounted'), kind: 'mounted' }
-    if (['closed', 'stopped', 'gone'].includes(sandbox.state)) return { label: t('Closed'), kind: 'closed' }
-    return { label: t(sandbox.state || 'Unknown'), kind: 'unknown' }
-  }
-
-  const runAction = async () => {
-    if (!confirm || pending) return
-    setPending(true)
-    setActionError(null)
-    try {
-      await host.unmountWorkspace(confirm.item.ws.ws, confirm.mode === 'discard')
-      setConfirm(null)
-      reloadAll()
-    } catch (err) {
-      setActionError(err instanceof Error ? err : new Error(String(err)))
-    } finally {
-      setPending(false)
-    }
-  }
-
+  const sandboxes = mounts?.sandboxes
+  const rows = mounts ? rowsOf(mounts) : []
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-4">
-      {query.data && query.error && (
-        <LoadError error={query.error} what={t('Workspaces')} onRetry={query.reload} className="rounded-xl px-3 py-2" title={t('Refresh failed — showing previous Workspace list')} />
-      )}
-      <Card className="gap-0 overflow-hidden py-0">
-        <CardHeader className="border-b px-4 py-3">
-          <CardTitle className="flex items-center gap-2">
-            {t('Workspaces')}
-            {query.data && <Badge variant="secondary" className="font-normal tabular-nums">{rows.length}</Badge>}
-          </CardTitle>
-          <CardAction>
-            <Button type="button" variant="outline" size="sm" disabled={query.loading} onClick={reloadAll}>
-              <RefreshCw data-icon="inline-start" className={query.loading ? 'animate-spin motion-reduce:animate-none' : ''} />
-              {t('Refresh')}
-            </Button>
-          </CardAction>
-        </CardHeader>
-        <CardContent className="p-0">
-      {query.error && !query.data ? (
-        <div className="p-4"><LoadError error={query.error} what={t('Project Workspaces')} onRetry={query.reload} /></div>
-      ) : !query.data ? (
-        <Loading label={t('Reading Sandboxes and Workspaces…')} />
-      ) : rows.length === 0 ? (
-        <Empty icon={FolderTree} title={t('No Workspaces mounted')} className="rounded-none bg-transparent ring-0">
-          {sandboxes.length > 0
-            ? t('The project has Sandboxes, but none currently mount a Workspace.')
-            : t('Start an Agent session or open a Sandbox on this project to mount a Workspace.')}
-        </Empty>
+    <div className="flex min-w-0 flex-1 flex-col gap-8">
+      {sandboxes && mounts.error && <LoadError error={mounts.error} what={t('Workspaces')} onRetry={() => void readMounts(project)} retrying={mounts.listing} title={t('Refresh failed — showing previous Workspace list')} />}
+      {!sandboxes ? (
+        mounts?.error ? <LoadError error={mounts.error} what={t('Project Workspaces')} onRetry={() => void readMounts(project)} retrying={mounts.listing} /> : <Loading label={t('Reading Sandboxes and Workspaces…')} />
+      ) : sandboxes.every(isEmpty) && !rows.length ? (
+        <Empty icon={FolderConnection} title={t('No Workspaces mounted')} />
       ) : (
-          <Table className="min-w-[72rem] text-sm" aria-label={t('Project Workspaces')}>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{t('Workspace')}</TableHead>
-                <TableHead>{t('Project')}</TableHead>
-                <TableHead>{t('Branch')}</TableHead>
-                <TableHead>{t('Machine')}</TableHead>
-                <TableHead>{t('Path')}</TableHead>
-                <TableHead>{t('Mount status')}</TableHead>
-                <TableHead>{t('Dirty status')}</TableHead>
-                <TableHead>{t('Current Commit')}</TableHead>
-                <TableHead>{t('Pending Merge')}</TableHead>
-                <TableHead>{t('Last operation')}</TableHead>
-                <TableHead className="text-right">{t('Actions')}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rows.map(({ sandbox, ws }) => {
-                const status = statuses[ws.ws]
-                const mount = mountOf(sandbox)
-                const dirty = dirtyCountOf(ws, status)
-                const pendingMerge = pendingMergeOf(ws, status)
-                const commit = commitOf(ws)
-                const MountIcon = mount.kind === 'mounted' ? PlugZap : mount.kind === 'closed' ? CircleOff : HelpCircle
-                return (
-                  <TableRow key={ws.ws} className="align-top text-sm">
-                    <TableCell className="max-w-40 py-2.5">
-                      <span className="block truncate font-medium" title={`${ws.name || ws.ws} · ${sandbox.name}`}>{ws.name || ws.ws}</span>
-                    </TableCell>
-                    <TableCell className="max-w-28 truncate py-2.5" title={project}>{project.split('/').pop()}</TableCell>
-                    <TableCell className="max-w-32 truncate py-2.5 font-mono text-sm" title={ws.branch}>
-                      <span className="inline-flex items-center gap-1"><GitBranch aria-hidden="true" className="size-3 shrink-0 text-muted-foreground" />{ws.branch || '—'}</span>
-                    </TableCell>
-                    <TableCell className="py-2.5 font-sans">{sandbox.machine ?? '—'}</TableCell>
-                    <TableCell className="max-w-48 truncate py-2.5 font-mono text-sm" title={ws.path}>{ws.path || '—'}</TableCell>
-                    <TableCell className="py-2.5">
-                      <Badge variant="outline" className="font-normal">
-                        <MountIcon aria-hidden="true" />
-                        {mount.label}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="py-2.5">
-                      {dirty === null ? (
-                        <Badge variant="outline" className="font-normal text-muted-foreground"><HelpCircle aria-hidden="true" />{t('Unknown')}</Badge>
-                      ) : dirty > 0 ? (
-                        <Badge variant="outline" className="border-warning/35 bg-warning/[0.06] font-normal text-warning">{t('{n} dirty entries', { n: dirty })}</Badge>
-                      ) : (
-                        <Badge variant="outline" className="font-normal text-success"><CheckCircle2 aria-hidden="true" />{t('Clean')}</Badge>
-                      )}
-                      {status?.error && <span className="mt-1 block font-sans text-sm text-muted-foreground" title={status.error.message}>{t('Live status unavailable')}</span>}
-                    </TableCell>
-                    <TableCell className="py-2.5">
-                      {commit ? (
-                        <Button type="button" variant="ghost" size="sm" className="px-1.5 font-mono text-sm" disabled={!onOpenCommit} onClick={() => onOpenCommit?.(ws.branch, commit)} title={commit}>
-                          {shortId(commit)}
-                        </Button>
-                      ) : <span className="text-muted-foreground">—</span>}
-                    </TableCell>
-                    <TableCell className="py-2.5">
-                      {pendingMerge === null ? (
-                        <Badge variant="outline" className="font-normal text-muted-foreground"><HelpCircle aria-hidden="true" />{t('Unknown')}</Badge>
-                      ) : pendingMerge ? (
-                        <Badge variant="outline" className="border-warning/35 bg-warning/[0.06] font-normal text-warning">{t('Pending')}</Badge>
-                      ) : (
-                        <span className="font-sans text-muted-foreground">{t('None')}</span>
-                      )}
-                    </TableCell>
-                    <TableCell className="max-w-36 py-2.5 font-sans text-sm">
-                      <span className="block truncate" title={ws.activity || sandbox.op?.name || undefined}>{ws.activity || sandbox.op?.name || '—'}</span>
-                    </TableCell>
-                    <TableCell className="py-2 text-right whitespace-nowrap">
-                      <div className="inline-flex flex-wrap justify-end gap-1.5">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          className="px-2.5"
-                          onClick={() => { setActionError(null); setConfirm({ item: { sandbox, ws }, mode: 'unmount' }) }}
-                        >
-                          <Unplug data-icon="inline-start" />{t('Unmount')}
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          className="px-2.5 text-destructive hover:text-destructive"
-                          onClick={() => { setActionError(null); setConfirm({ item: { sandbox, ws }, mode: 'discard' }) }}
-                        >
-                          <Trash2 data-icon="inline-start" />{t('Discard')}
-                        </Button>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                )
-              })}
-            </TableBody>
-          </Table>
+        <Lines>
+          <LineGroup label={t('Project Workspaces')} list={list}>
+            {rows.map((row) => <MountLine key={row.id} row={row} onEnd={(discard) => setEnding({ row, discard })} onCheck={() => void askAgain(project, row.in.key)} onDismiss={() => dismiss(project, row.id)} onOpenCommit={onOpenCommit} />)}
+            {sandboxes.filter(needsLine).map((state) => <SandboxLine key={state.key} state={state} onCheck={() => void askAgain(project, state.key)} />)}
+          </LineGroup>
+        </Lines>
       )}
-        </CardContent>
-      </Card>
-
-      {confirm && (
-        <ConfirmActionDialog
-          open={Boolean(confirm)}
-          onOpenChange={(next) => { if (!pending || next) { setConfirm(next ? confirm : null); if (!next) setActionError(null) } }}
-          icon={confirm.mode === 'discard' ? Trash2 : Unplug}
-          destructive={confirm.mode === 'discard'}
-          title={confirm.mode === 'discard'
-            ? t('Discard changes and unmount {name}?', { name: confirm.item.ws.name || confirm.item.ws.branch })
-            : t('Unmount Workspace {name}?', { name: confirm.item.ws.name || confirm.item.ws.branch })}
-          description={confirm.mode === 'discard'
-            ? t('This permanently discards uncommitted changes in the Workspace and unmounts it. Committed history stays in the Store.')
-            : t('This detaches the Workspace from its Sandbox. LayerFS keeps uncommitted changes rather than discarding them.')}
-          subject={`${confirm.item.ws.name || confirm.item.ws.branch} · ${confirm.item.ws.path}`}
-          statusText={(() => {
-            const d = dirtyCountOf(confirm.item.ws, statuses[confirm.item.ws.ws])
-            return `${mountOf(confirm.item.sandbox).label} · ${d === null ? t('Dirty state unknown') : d === 0 ? t('Clean') : t('{n} uncommitted entries', { n: d })}`
-          })()}
-          impact={confirm.mode === 'discard'
-            ? t('Affects Branch {branch} Workspace files in Sandbox {sandbox} on {machine}. Uncommitted edits cannot be recovered.', { branch: confirm.item.ws.branch, sandbox: confirm.item.sandbox.name, machine: confirm.item.sandbox.machine ?? '?' })
-            : t('Affects Workspace mount in Sandbox {sandbox}. Chats using this Workspace may need to reopen it.', { sandbox: confirm.item.sandbox.name })}
-          confirmLabel={confirm.mode === 'discard' ? 'Discard & unmount' : 'Unmount'}
-          pendingLabel={confirm.mode === 'discard' ? 'Discarding…' : 'Unmounting…'}
-          pending={pending}
-          error={actionError}
-          uncertain={uncertainError(actionError)}
-          errorTitle={confirm.mode === 'discard' ? t('Could not discard and unmount') : t('Could not unmount Workspace')}
-          onConfirm={() => void runAction()}
+      {ending && (
+        <EndMount
+          key={`${ending.row.id}:${ending.discard}`}
+          project={project}
+          ending={ending}
+          now={rows.find((row) => row.id === ending.row.id)}
+          onClose={() => setEnding(null)}
         />
       )}
     </div>

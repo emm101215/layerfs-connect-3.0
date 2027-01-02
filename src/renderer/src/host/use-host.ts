@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { onHostEvent } from '@/host/client'
+import { onReadable, startNow } from '@/host/start'
 import type { HostEvent } from '@shared/host-api'
 
 export interface Loaded<T> {
@@ -16,6 +17,9 @@ const answers = new Map<string, unknown>()
 /** The last answer a keyed query got under `key`, if any. */
 export const lastAnswer = <T>(key: string) => answers.get(key) as T | undefined
 
+/** An answer another page already has: the query with this `key` opens on it. */
+export const keepAnswer = (key: string, value: unknown) => { answers.set(key, value) }
+
 /**
  * Loads `load()` and again whenever `deps` change or `reload` is called.
  * With a `key`, the last answer under it shows at once, as a page opens or the
@@ -23,7 +27,8 @@ export const lastAnswer = <T>(key: string) => answers.get(key) as T | undefined
  * project's state opens on what the last one read, not on a spinner.
  * One read at a time: a `reload` (a poll, a Refresh) while one runs waits for
  * it and then reads once more, so a slow read still lands instead of being
- * dropped by every poll after it. New `deps` drop the read in flight.
+ * dropped by every poll after it. New `deps` drop the read in flight. Once the
+ * Host is back after it was away, what is on screen is read again.
  */
 export function useHostQuery<T>(load: () => Promise<T>, deps: unknown[], key?: string): Loaded<T> {
   const [data, setData] = useState<T | undefined>(() => (key ? (answers.get(key) as T | undefined) : undefined))
@@ -73,6 +78,7 @@ export function useHostQuery<T>(load: () => Promise<T>, deps: unknown[], key?: s
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...deps, key])
+  useEffect(() => onReadable(run), [run])
   return { data, error, loading, reload: run }
 }
 
@@ -86,14 +92,14 @@ export function useStorageEvents(listener: (event: Extract<HostEvent, { type: 's
 /** How often a page re-reads the list calls while it is shown (#537 §8.9): they carry state and op, so work started elsewhere (the CLI, another window) shows. */
 export const POLL_MS = 5000
 
-/** Calls `tick` every `ms` while mounted and the window is visible; never while hidden. */
+/** Calls `tick` every `ms` while mounted and the window is visible; never while it is hidden or the Host is away. */
 export function usePoll(tick: () => void, ms = POLL_MS, enabled = true) {
   const current = useRef(tick)
   current.current = tick
   useEffect(() => {
     if (!enabled) return
     const timer = setInterval(() => {
-      if (document.visibilityState === 'visible') current.current()
+      if (document.visibilityState === 'visible' && !startNow().away) current.current()
     }, ms)
     return () => clearInterval(timer)
   }, [ms, enabled])

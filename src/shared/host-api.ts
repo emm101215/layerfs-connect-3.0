@@ -29,6 +29,26 @@ export interface RefusalDetail {
   [key: string]: unknown
 }
 
+/** One thing the Host can do, or why it cannot. */
+export interface HostFeature {
+  /** `available`; whatever else it says, it is not. */
+  state: string
+  code?: string | null
+  /** A code, words, or both. */
+  reason?: string | { code?: string | null; message?: string | null } | null
+  message?: string | null
+}
+
+/** GET /api/capabilities: asked before anything is read. A Host without it answers 404, and is read as it is. */
+export interface HostCapabilities {
+  /** The protocol between Connect and its Host. */
+  protocol?: string | null
+  /** `uninitialized` while there is no LayerFS home to read. */
+  home?: string | null
+  /** By name; `home.initialize` is POST /api/home/initialize. */
+  features?: Readonly<Record<string, HostFeature | undefined>> | null
+}
+
 /** Preserve the SDK's text, including any status or clearing call it names. */
 export interface SdkRefusal {
   code: string
@@ -314,12 +334,14 @@ export interface StoreRow {
   projects: string[]
   created: number | null
   /** The sqlite file and its WAL, where it lives; null when unknown or PostgreSQL. */
-  size: { bytes: number; file: number; wal: number } | null
+  size: { bytes: StorageInteger; file: StorageInteger | null; wal: StorageInteger | null } | null
   /** SDK-derived state; listing a stopped machine starts nothing. */
   state: StoreState | string
   op?: SdkOperation | null
+  /** Why store.status was refused: the Store's record is known, what it is doing is not. */
   refusal?: SdkRefusal | null
-  holders: number
+  /** Live processes that hold it; left out when nothing was observed, which is not none. */
+  holders?: number | null
   down: string | null
   links: StoreBackupLink[]
   /** The job of this host running on it. */
@@ -512,8 +534,33 @@ export interface FsEntry {
   name: string
   path: string
   kind: 'file' | 'dir' | 'symlink' | string
-  size: number | null
+  size: StorageInteger | null
   mode?: number | null
+}
+
+/** GET /api/projects/<key>/fs?branch=&path=&pin=&pos=: one page of a folder, as a saved version has it. */
+export interface FsPage {
+  items: FsEntry[]
+  /** The `pos` of the next page, also after an empty one; null at the end of the folder. */
+  next?: number | string | null
+  /** The saved version it was read from: the `pin` for everything read beside it. */
+  at?: { id: string; kind?: string } | null
+}
+
+/** GET /api/projects/<key>/file?branch=&path=&pin=&line=: one window of a file's lines, as a saved version has them. */
+export interface FileWindow {
+  path: string
+  size: StorageInteger | null
+  /** Not text from this window on; `text` is then null. */
+  binary: boolean
+  /** Whole lines with their line breaks. */
+  text: string | null
+  start_line?: number | null
+  /** The `line` of the next window; null at the end of the file. */
+  next_line?: number | null
+  /** The window's first line was longer than one answer holds and was cut. */
+  line_truncated?: boolean
+  at?: { id: string; kind?: string } | null
 }
 
 /** A Sandbox record as sandbox.create, sandbox.list and sandbox.get answer it. */
@@ -533,16 +580,30 @@ export interface SandboxRecord {
 
 /** A mounted side Branch; mounting main is refused (D14). */
 export interface WorkspaceInfo {
+  /** Its handle, `<sandbox>:<name>` or `<sandbox>:<path>`. Names, paths and drive letters are used again: it does not tell one mount from a later one. */
   ws: string
+  /** The handle as newer Hosts call it. */
+  workspace?: string | null
+  /** This very mount, for every call about it: opaque, and never another mount's. A Host that gives it takes it in place of the handle. */
+  workspaceRef?: string | null
+  /** What kind of mount it is, in the Host's word. */
+  kind?: string | null
+  /** How it is mounted (`fuse`, `nfs`, `winfsp`, …), when that is not its Sandbox's route. */
+  route?: string | null
+  readOnly?: boolean | null
   name?: string | null
   branch: string
-  path: string
+  /** Where it is mounted; null when the Host does not say. */
+  path: string | null
   activity?: string | null
+  /** The Commit it was mounted at, or saved last; without one, `baseLayer` is the version. */
   base?: string | null
   baseLayer?: string | null
+  /** The digest of its content. Not a version. */
   root?: string | null
   headMovedSinceMount?: boolean | null
-  dirty?: { inodes: number; entries: number } | null
+  /** Not saved: files written to (`inodes`), and names that came, went or moved (`entries`). Either alone is a change. */
+  dirty?: { inodes: StorageInteger | null; entries: StorageInteger | null } | null
   pendingMerge?: boolean | null
   revision?: number | null
 }
@@ -567,9 +628,9 @@ export interface SandboxInfo {
   machine: string | null
   runtime?: SandboxRuntime | string | null
   platform?: SandboxPlatform | string
-  /** Its Workspaces: `ws` is the handle every Workspace call takes (`<sandbox>:<path>`). */
+  /** Its Workspaces; empty says that there are none only when `unread` is not set. */
   workspaces: WorkspaceInfo[]
-  /** The project read lists records only: its Workspaces were not read. */
+  /** The Host listed its record and did not ask it: what is mounted in it is not known (GET /api/sandboxes/<name> asks). */
   unread?: boolean
 }
 
@@ -961,7 +1022,8 @@ export interface TracePage {
   total: number
   from: number
   records: TraceRecord[]
-  agents: { name: string; parent: string | null; state: string }[]
+  /** Left out of a Session that is read from its saved records. */
+  agents?: { name: string; parent: string | null; state: string }[]
   /** How many auto-checkpoints the whole session made (all agents). */
   checkpoints?: number
 }

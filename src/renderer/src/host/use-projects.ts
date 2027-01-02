@@ -3,6 +3,7 @@ import { projectKey, type ProjectSummary } from '@shared/host-api'
 
 import { toMs } from '@/data/format'
 import { host, onProjectsChanged } from '@/host/client'
+import { onReadable } from '@/host/start'
 import type { Loaded } from '@/host/use-host'
 
 export interface ProjectCatalog extends Loaded<ProjectSummary[]> {
@@ -27,11 +28,11 @@ export function useProjects(): ProjectCatalog {
   const reload = useCallback(() => {
     const version = ++request.current
     setLoading(true)
-    setError(undefined)
     void host.projects().then(
       (projects) => {
         if (version !== request.current) return
         setData(ordered(projects))
+        setError(undefined)
         setLoading(false)
       },
       (cause: Error) => {
@@ -59,11 +60,11 @@ export function useProjects(): ProjectCatalog {
     reload()
   }, [reload])
 
-  // read again when a project or Store is made or removed anywhere in the app (an Init ended, Storage removed a Store)
+  // read again when a project or Store is made or removed anywhere in the app (an Init ended, Storage removed a Store), and when there is something to read again
   useEffect(() => {
     reload()
-    const off = onProjectsChanged(reload)
-    return () => { off(); request.current += 1 }
+    const stops = [onProjectsChanged(reload), onReadable(reload)]
+    return () => { for (const stop of stops) stop(); request.current += 1 }
   }, [reload])
 
   return { data, error, loading, reload, add, remove, removed }

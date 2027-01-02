@@ -5,13 +5,12 @@
 // Store is made or removed. Without a view the facts fall back to the
 // project summary.
 import { useSyncExternalStore } from 'react'
-import { type ProjectSummary, type SdkOperation, type StorageView, type StoreFamily, type StoreRow } from '@shared/host-api'
+import { type ProjectSummary, type SdkOperation, type StorageInteger, type StorageView, type StoreFamily, type StoreRow } from '@shared/host-api'
 
 import { go } from '@/components/tabs/go'
 import { StoreIcon } from '@/components/storage/identity/store-icon'
-import { bytes } from '@/data/format'
-import { stateLook } from '@/data/states'
-import { host, onHostEvent, onProjectsChanged } from '@/host/client'
+import { host, lostHost, onHostEvent, onProjectsChanged } from '@/host/client'
+import { onReadable, startNow } from '@/host/start'
 import { POLL_MS } from '@/host/use-host'
 import { useI18n } from '@/i18n'
 import { cn } from '@/lib/utils'
@@ -20,6 +19,8 @@ import { cn } from '@/lib/utils'
 
 /** undefined before the first answer; null when the host has no Storage view. */
 let view: StorageView | null | undefined
+/** Why the last read of it failed; null once it answers. */
+let refusal: Error | null = null
 let version = 0
 const listeners = new Set<() => void>()
 let detach: (() => void) | null = null
@@ -30,11 +31,14 @@ function load() {
     (answer) => {
       if (asked !== version) return
       view = answer
+      refusal = null
       listeners.forEach((listener) => listener())
     },
-    () => {
-      if (asked !== version) return
+    (reason: Error) => {
+      // With the Host away, what was read before is still the best there is.
+      if (asked !== version || (view && lostHost(reason))) return
       view = null
+      refusal = reason
       listeners.forEach((listener) => listener())
     },
   )
@@ -50,9 +54,10 @@ function subscribe(listener: () => void) {
       if (event.type === 'storage' || (event.type === 'storage-job' && event.job.ended)) load()
     })
     const offProjects = onProjectsChanged(load)
+    const offReadable = onReadable(load)
     // the list calls carry state and op: re-read while shown, so a project's banner follows work started elsewhere (§8.9)
-    const timer = setInterval(() => { if (document.visibilityState === 'visible') load() }, POLL_MS)
-    detach = () => { offEvents(); offProjects(); clearInterval(timer) }
+    const timer = setInterval(() => { if (document.visibilityState === 'visible' && !startNow().away) load() }, POLL_MS)
+    detach = () => { offEvents(); offProjects(); offReadable(); clearInterval(timer) }
     load()
   }
   return () => {
@@ -68,6 +73,8 @@ function subscribe(listener: () => void) {
 export function useStorageView(): StorageView | null | undefined {
   return useSyncExternalStore(subscribe, () => view)
 }
+/** Why the Storage view could not be read the last time; null when it was, or was not asked for yet. */
+export const useStorageRefusal = (): Error | null => useSyncExternalStore(subscribe, () => refusal)
 
 /**
  * The Stores a new project can go into: every Store, sqlite on any machine
@@ -94,7 +101,7 @@ export interface StoreFacts {
   /** An operation in flight on it (a push or pull), with its phase. */
   op: SdkOperation | null
   /** Bytes on disk (the sqlite file and WAL); null when unknown or PostgreSQL. */
-  size: number | null
+  size: StorageInteger | null
   /** Other projects share the Store. */
   shared: boolean
   /** The Store's other projects, when the view lists them. */
@@ -124,29 +131,13 @@ function storeWhere(facts: StoreFacts, t: (source: string, values?: Record<strin
 
 const storeTitle = (facts: StoreFacts) => facts.name
 
-/** A project's Store in one line: its mark, its name, its machine and its size. */
-export function StoreLine({ facts, className }: { facts: StoreFacts; className?: string }) {
-  const { t } = useI18n()
-  const where = storeWhere(facts, t)
-  const detail = [where, facts.size !== null ? bytes(facts.size) : null, facts.state ? t(stateLook('store', facts.state).label).toLowerCase() : null].filter(Boolean).join(' · ')
-  return (
-    <span className={cn('flex w-full min-w-0 items-center gap-2.5 rounded-xl bg-foreground/[0.03] px-2.5 py-2 ring-1 ring-foreground/[0.05] ring-inset', className)}>
-      <StoreIcon family={facts.family} size="sm" />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-medium" title={facts.name}>{storeTitle(facts)}</span>
-        {detail && <span className="mt-0.5 block truncate text-sm text-muted-foreground" title={detail}>{detail}</span>}
-      </span>
-    </span>
-  )
-}
-
 /** A project's Store as a pill beside its title: its mark and name (a Store of its own named like `project` leaves the name out). */
 export function StoreBadge({ facts, project }: { facts: StoreFacts; project?: string }) {
   const { t } = useI18n()
   const named = !(!facts.shared && facts.name === project)
   // the badge opens the Store's row on Storage (#537 §7)
   return (
-    <button type="button" onClick={() => go.store(facts.name)} title={t('Show {store} on Storage', { store: facts.name })} className={cn('inline-flex max-w-full min-w-0 items-center gap-2 rounded-full bg-muted/50 py-1 pr-2.5 pl-1 text-sm ring-1 ring-foreground/10 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring', !named && 'pr-1')}>
+    <button type="button" onClick={() => go.store(facts.name)} title={t('Show {store} on Storage', { store: facts.name })} className={cn('inline-flex max-w-full min-w-0 items-center gap-2 rounded-full bg-muted/50 py-1 pr-3 pl-1 text-sm ring-1 ring-foreground/10 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring', !named && 'pr-1')}>
       <span className="inline-flex shrink-0" title={named ? undefined : t('Store {value1}', { value1: storeTitle(facts) })}>
         <StoreIcon family={facts.family} size="sm" className="[&>span]:size-6 [&>span]:rounded-full" />
       </span>

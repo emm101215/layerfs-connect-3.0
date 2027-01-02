@@ -1,57 +1,11 @@
-// A project's two relationships, as chips (docs/ui/projects.md):
-// "Stored in" names its one Store (opens the Store's page on Storage); "Runs
-// on" lists the machines its Sandboxes run on as static text chips.
-// A project lives in one Store but may run in any number of Sandboxes on any
-// machines, a PostgreSQL Store's projects especially, so a machine is never
-// drawn as the Store's child here. A Store chip's click stays its own, so a
-// row around it does not open.
-import { Cpu } from 'lucide-react'
-import { type MouseEvent, type ReactNode, useEffect } from 'react'
+// Where a project runs: the machines its Sandboxes are on. A project lives in one Store but may
+// run in any number of Sandboxes on any machines, a PostgreSQL Store's projects especially, so a
+// machine is never drawn as the Store's child.
+import { useEffect } from 'react'
 
-import { LfsStore } from '@/components/lfs-icons'
-import { go } from '@/components/tabs/go'
 import { host, onProjectsChanged } from '@/host/client'
 import { useHostQuery } from '@/host/use-host'
-import { useI18n } from '@/i18n'
-import { cn } from '@/lib/utils'
 import type { MachineSandbox, MachinesView } from '@shared/host-api'
-
-const CHIP = 'inline-flex h-6 max-w-full min-w-0 items-center gap-1.5 rounded-full bg-foreground/[0.04] px-2.5 text-sm text-foreground/85 ring-1 ring-foreground/[0.07] ring-inset outline-none transition-colors hover:bg-foreground/[0.08] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring'
-
-function LinkChip({ icon, title, onClick, className, children }: { icon: ReactNode; title: string; onClick: () => void; className?: string; children: ReactNode }) {
-  const click = (e: MouseEvent) => {
-    e.stopPropagation()
-    onClick()
-  }
-  return (
-    <button type="button" title={title} onClick={click} onKeyDown={(e) => e.stopPropagation()} className={cn(CHIP, className)}>
-      {icon}
-      <span className="min-w-0 truncate">{children}</span>
-    </button>
-  )
-}
-
-/** A machine as a plain text chip (no Machine page entry). */
-export function MachineChip({ machine, label, title, className }: { machine: string; label?: ReactNode; title?: string; className?: string }) {
-  return (
-    <span title={title ?? machine} className={cn('inline-flex h-6 max-w-full min-w-0 items-center gap-1.5 rounded-full bg-foreground/[0.04] px-2.5 text-sm text-foreground/85 ring-1 ring-foreground/[0.07] ring-inset', className)}>
-      <Cpu aria-hidden="true" className="size-3 shrink-0 text-muted-foreground" />
-      <span className="min-w-0 truncate">{label ?? machine}</span>
-    </span>
-  )
-}
-
-/** A Store as a chip that opens its page on Storage. */
-export function StoreChip({ store, className }: { store: string; className?: string }) {
-  const { t } = useI18n()
-  return (
-    <LinkChip icon={<LfsStore className="size-3 shrink-0 text-muted-foreground" />} title={t('Open {store} on Storage', { store })} onClick={() => go.store(store)} className={className}>
-      {store}
-    </LinkChip>
-  )
-}
-
-// ---------- Runs on ----------
 
 /** One machine a project runs on, and how many of its Sandboxes are there. */
 export interface RunsOn {
@@ -83,27 +37,4 @@ export function useMachinesView(tick = 0): MachinesView | null | undefined {
   const { reload } = read
   useEffect(() => onProjectsChanged(reload), [reload])
   return read.data
-}
-
-/** `▤ native ×2  ▤ docker`: the machines a project runs on, as static chips; "not running" with none. */
-export function RunsOnChips({ runs, max = 3, className }: { runs: RunsOn[] | null; max?: number; className?: string }) {
-  const { t } = useI18n()
-  if (!runs) return <span className="text-sm text-muted-foreground">—</span>
-  if (runs.length === 0) return <span className={cn('text-sm text-muted-foreground', className)}>{t('not running')}</span>
-  const shown = runs.slice(0, max)
-  const more = runs.length - shown.length
-  return (
-    <span className={cn('flex min-w-0 flex-wrap items-center gap-1', className)}>
-      {shown.map((r) => (
-        <MachineChip
-          key={r.machine}
-          machine={r.machine}
-          title={t(r.sandboxes === 1 ? '1 Sandbox on {machine}' : '{n} Sandboxes on {machine}', { n: r.sandboxes, machine: r.machine })}
-          label={r.sandboxes > 1 ? <>{r.machine} <span className="text-muted-foreground tabular-nums">×{r.sandboxes}</span></> : r.machine}
-          className="shrink"
-        />
-      ))}
-      {more > 0 && <span className="text-sm text-muted-foreground tabular-nums" title={runs.slice(max).map((r) => r.machine).join(', ')}>+{more}</span>}
-    </span>
-  )
 }

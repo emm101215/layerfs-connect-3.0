@@ -1,90 +1,53 @@
-import { Database, Plus } from 'lucide-react'
+// A new Store: a SQLite file in the home, or a PostgreSQL database that already exists. Secrets
+// are never typed here: a PostgreSQL Store takes a reference that LayerFS resolves.
+import { Database, HardDrive } from '@/components/icons'
 import { useEffect, useState } from 'react'
 
-import { FamilyTile } from '@/components/storage/identity/store-icon'
 import { Choice, FormSheet, TextField, TileChoice } from '@/components/storage/storage-dialogs'
 import { host } from '@/host/client'
 import { t, useI18n } from '@/i18n'
+import type { StoreFamily } from '@shared/host-api'
 
-type FieldValues = Record<string, string>
-type Pane = 'empty' | 'postgresql'
-const REFERENCE_HINT = 'A reference: file:/absolute/path (readable by you only) or env:LAYERFS_<NAME>.'
-
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section className="flex flex-col gap-3 border-t pt-4 first:border-t-0 first:pt-0">
-      <h3 className="text-sm font-medium text-foreground">{title}</h3>
-      {children}
-    </section>
-  )
-}
+const EMPTY = { name: '', url: '', password: '', sync: '' }
 
 export function NewDialog({ open, onOpenChange, onChanged }: { open: boolean; onOpenChange: (open: boolean) => void; onChanged: () => void }) {
   useI18n()
-  const [pane, setPane] = useState<Pane>('empty')
-  const [f, setF] = useState<FieldValues>({})
+  const [family, setFamily] = useState<StoreFamily>('sqlite')
+  const [f, setF] = useState(EMPTY)
   useEffect(() => {
-    if (open) setPane('empty')
+    if (!open) return
+    setFamily('sqlite')
+    setF(EMPTY)
   }, [open])
-  useEffect(() => {
-    setF({})
-  }, [pane, open])
-  if (!open) return null
-  const family = pane === 'postgresql' ? 'postgresql' : 'sqlite'
-  const set = (k: string) => (v: string) => setF((x) => ({ ...x, [k]: v }))
-  const close = () => onOpenChange(false)
-
-  const missing = (pane === 'empty'
-    ? [!f.name && t('name')]
-    : [!f.name && t('name'), !f.url && t('URL'), !f.password && t('password reference')]).filter(Boolean) as string[]
-  const form = {
-    empty: { icon: Plus, action: t('Create Store'), description: t('A new SQLite Store saved under the home, with no projects yet. Add projects to it, then push it to any machine.'), submit: () => host.createStore(f.name) },
-    postgresql: { icon: Database, action: t('Connect'), description: t('A database as a Store. It is never pushed or pulled; its projects’ Sandboxes run on any machine that supports PostgreSQL Sandboxes.'), submit: () => host.connectPostgresql({ name: f.name, url: f.url, password: f.password, synchronousCommit: f.sync || undefined }) },
-  }[pane]
-
+  const pg = family === 'postgresql'
+  const set = (k: keyof typeof EMPTY) => (v: string) => setF((x) => ({ ...x, [k]: v }))
+  const create = () => (pg
+    ? host.connectPostgresql({ name: f.name, url: f.url, password: f.password, synchronousCommit: f.sync || undefined })
+    : host.createStore(f.name))
   return (
     <FormSheet
-      open
-      wide
-      onClose={close}
-      icon={form.icon}
+      open={open}
+      onClose={() => onOpenChange(false)}
       title={t('New Store')}
-      description={form.description}
-      action={form.action}
-      valid={!missing.length}
-      submit={() => form.submit().then(onChanged)}
-      hint={missing.length ? t('Still needed: {list}', { list: missing.join(', ') }) : undefined}
+      action={t(pg ? 'Connect' : 'Create Store')}
+      valid={!!f.name && (!pg || (!!f.url && !!f.password))}
+      submit={() => create().then(onChanged)}
     >
+      <TextField label={t('Name')} value={f.name} onChange={set('name')} placeholder={pg ? 'team' : 'work'} autoFocus />
       <TileChoice
         label={t('Kind of Store')}
         value={family}
-        onChange={(v) => setPane(v === 'sqlite' ? 'empty' : 'postgresql')}
+        onChange={setFamily}
         options={[
-          { value: 'sqlite', label: 'SQLite', mark: <FamilyTile family="sqlite" size="sm" /> },
-          { value: 'postgresql', label: 'PostgreSQL', mark: <FamilyTile family="postgresql" size="sm" /> },
+          { value: 'sqlite', label: 'SQLite', icon: HardDrive },
+          { value: 'postgresql', label: 'PostgreSQL', icon: Database },
         ]}
       />
-
-      {pane === 'empty' && (
-        <Section title={t('Store')}>
-          <TextField label={t('Name')} value={f.name ?? ''} onChange={set('name')} placeholder="work" autoFocus mono />
-        </Section>
-      )}
-
-      {pane === 'postgresql' && (
+      {pg && (
         <>
-          <Section title={t('Store')}>
-            <div className="flex flex-col gap-x-4 gap-y-3.5 sm:flex-row">
-              <div className="min-w-0 flex-1"><TextField label={t('Name')} value={f.name ?? ''} onChange={set('name')} placeholder="team" autoFocus mono /></div>
-              <div className="shrink-0 sm:min-w-44"><Choice label="synchronous_commit" value={f.sync ?? ''} onChange={set('sync')} options={['off', 'local', 'remote_write', 'on', 'remote_apply'].map((v) => ({ value: v, label: v }))} hint={t('Left out: the database’s own setting.')} /></div>
-            </div>
-          </Section>
-          <Section title={t('Database')}>
-            <div className="flex flex-col gap-x-4 gap-y-3.5 sm:flex-row">
-              <div className="min-w-0 flex-1"><TextField label={t('URL, without the password')} value={f.url ?? ''} onChange={set('url')} placeholder="postgresql://user@host:5432/db" mono hint={t('A URL that holds a password is refused.')} /></div>
-              <div className="min-w-0 flex-1"><TextField label={t('Password')} value={f.password ?? ''} onChange={set('password')} placeholder="file:/Users/me/.config/layerfs/team.password" mono hint={t(REFERENCE_HINT)} /></div>
-            </div>
-          </Section>
+          <TextField label={t('URL, without the password')} value={f.url} onChange={set('url')} placeholder="postgresql://user@host:5432/db" mono />
+          <TextField label={t('Password')} value={f.password} onChange={set('password')} placeholder="env:LAYERFS_TEAM" mono hint={t('A reference: file:/absolute/path (readable by you only) or env:LAYERFS_<NAME>.')} />
+          <Choice label="synchronous_commit" value={f.sync} onChange={set('sync')} options={['off', 'local', 'remote_write', 'on', 'remote_apply'].map((v) => ({ value: v, label: v }))} hint={t('Left out: the database’s own setting.')} />
         </>
       )}
     </FormSheet>

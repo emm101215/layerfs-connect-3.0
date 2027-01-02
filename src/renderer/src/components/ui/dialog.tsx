@@ -2,10 +2,11 @@
 
 import * as React from "react"
 import { cn } from "cn"
+import { useOpenFromPress } from "@/components/motion/press"
 import { Dialog as DialogPrimitive } from "radix-ui"
 
 import { Button } from "@/components/ui/button"
-import { XIcon } from "lucide-react"
+import { X } from "@/components/icons"
 import { useI18n } from '@/i18n'
 
 function Dialog({
@@ -57,13 +58,15 @@ function DialogContent({
   showCloseButton?: boolean
 }) {
   const { t } = useI18n()
+  const openFromPress = useOpenFromPress()
   return (
     <DialogPortal>
       <DialogOverlay />
       <DialogPrimitive.Content
+        ref={openFromPress}
         data-slot="dialog-content"
         className={cn(
-          "glass-strong fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-3rem)] overflow-y-auto grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-2xl p-(--dialog-inset) text-sm text-popover-foreground shadow-2xl duration-100 outline-none [--dialog-inset:1.25rem] sm:max-w-md data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          "glass-strong fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-3rem)] overflow-y-auto grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-6 rounded-3xl p-(--dialog-inset) text-sm text-popover-foreground shadow-2xl outline-none [--dialog-inset:2rem] sm:max-w-md unfold",
           className
         )}
         {...props}
@@ -76,7 +79,7 @@ function DialogContent({
               className="absolute top-(--dialog-inset) right-(--dialog-inset) text-muted-foreground"
               size="icon-sm"
             >
-              <XIcon
+              <X
               />
               <span className="sr-only">{t('Close')}</span>
             </Button>
@@ -110,7 +113,7 @@ function DialogFooter({
     <div
       data-slot="dialog-footer"
       className={cn(
-        "-mx-(--dialog-inset) -mb-(--dialog-inset) flex flex-col-reverse gap-2 rounded-b-2xl border-t bg-muted/30 p-(--dialog-inset) sm:flex-row sm:justify-end",
+        "flex flex-wrap items-center justify-end gap-3",
         className
       )}
       {...props}
@@ -133,7 +136,7 @@ function DialogTitle({
     <DialogPrimitive.Title
       data-slot="dialog-title"
       className={cn(
-        "font-heading min-h-7 min-w-0 pr-9 text-base leading-7 font-medium [overflow-wrap:anywhere]",
+        "font-heading min-h-7 min-w-0 pr-9 text-lg leading-7 font-semibold [overflow-wrap:anywhere]",
         className
       )}
       {...props}

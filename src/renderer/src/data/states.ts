@@ -43,6 +43,9 @@ const LOOK: Record<Entity, Record<string, StateLook>> = {
   sandbox: {
     creating: { tone: 'warning', label: 'Creating', live: true },
     running: { tone: 'success', label: 'Running', live: true },
+    ready: { tone: 'success', label: 'Running', live: true },
+    // it does not answer any more
+    lost: { tone: 'danger', label: 'Out of contact', attention: true },
     closing: { tone: 'warning', label: 'Closing', live: true },
     gone: { tone: 'neutral', label: 'Gone' },
     unresolved: { tone: 'danger', label: 'Unresolved', attention: true },

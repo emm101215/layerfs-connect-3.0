@@ -1,4 +1,3 @@
-/* Hallmark · modern-minimal Workbench · studied Cindy theme · design-system: design.md */
 /* This adapter preserves Connect's component and data boundaries. */
 html, body { overflow-x: clip; }
 body { isolation: isolate; background: var(--background); }
@@ -6,7 +5,7 @@ body { isolation: isolate; background: var(--background); }
 :root .sidebar-glass { background: var(--sidebar); box-shadow: none; }
 :root[data-platform="darwin"] body { background: transparent; }
 :root[data-platform="darwin"] .sidebar-glass { background: var(--sidebar-material); }
-:root .sidebar-glass { border-right: 1px solid var(--border); }
+:root .sidebar-glass { border-right: 0; }
 :root .glass, :root .glass-liquid, :root .surface {
   background: var(--card);
   border-color: var(--border);
@@ -42,8 +41,7 @@ body { isolation: isolate; background: var(--background); }
   color: var(--foreground);
 }
 :root .view-nav-line .view-button[aria-current='page'] { background: none; }
-:root .hist-frame, :root .code-view { background: var(--code-background); }
-:root .map-label > rect { filter: none; }
+:root .code-view { background: var(--code-background); }
 :root [data-slot='dialog-overlay'], :root [data-slot='sheet-overlay'], :root .st-mask { background: var(--scrim); }
 :root [data-slot='dialog-content'], :root [data-slot='sheet-content'], :root [data-slot='alert-dialog-content'] {
   background: var(--popover);
@@ -51,6 +49,7 @@ body { isolation: isolate; background: var(--background); }
   box-shadow: var(--panel-shadow);
   border-radius: 16px;
 }
+:root [data-slot='dialog-content'], :root [data-slot='alert-dialog-content'] { border-radius: 24px; }
 :root [data-slot='button'] { border-radius: var(--radius-control); }
 :root [data-slot='button'][data-size^='icon'] { border-radius: var(--radius-composer); }
 :root [data-slot='input'], :root [data-slot='select-trigger'] { border-radius: var(--radius-composer); }
@@ -63,11 +62,13 @@ body { isolation: isolate; background: var(--background); }
 :root .st-close { background: transparent; border-color: transparent; border-radius: var(--radius-control); }
 :root .st-close:hover { background: var(--surface-hover); }
 /* Cindy keeps operational headers and tabs subordinate to their content. */
-:root .page-header[data-size='lg'] > div { padding-top: 20px; padding-bottom: 16px; }
-:root .page-header[data-size='lg'] h1 { font-size: 20px; line-height: 28px; font-weight: 500; }
+:root .page-header[data-size='lg'] > div { padding-top: 16px; padding-bottom: 16px; }
+:root .page-header[data-size='lg'] h1 { font-size: 18px; line-height: 28px; font-weight: 600; }
+/* A status is an icon and a word in its colour, set in the line it belongs to: never a box. */
+:root [data-slot='badge'] { border: 0; padding: 0; background: none; }
 :root .card-hover:hover, :root .card-hover:active { transform: none; box-shadow: none; border-color: var(--border); }
 :root .view-nav:not(.view-nav-line) .view-button {
-  min-height: 32px; padding: 6px 10px; border-radius: var(--radius-composer);
+  min-height: 32px; padding: 4px 12px; border-radius: var(--radius-composer);
   background: transparent; font-weight: 400;
 }
 :root .view-nav:not(.view-nav-line) .view-button:hover { background: var(--surface-hover); }

@@ -1,4 +1,4 @@
-import { Check, Copy } from 'lucide-react'
+import { Check, Copy } from '@/components/icons'
 import { useEffect, useState } from 'react'
 import type { SdkOperation } from '@shared/host-api'
 
@@ -17,8 +17,8 @@ function CommandRow({ label, command }: { label: string; command: string }) {
   }, [copied])
 
   return (
-    <div className="flex min-w-0 items-start gap-1.5">
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+    <div className="flex min-w-0 items-start gap-2">
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
         <span className="text-sm text-muted-foreground">{label}</span>
         <code className="font-mono text-sm leading-relaxed break-words text-foreground">{command}</code>
       </div>
@@ -31,9 +31,9 @@ function CommandRow({ label, command }: { label: string; command: string }) {
         onClick={() => {
           void navigator.clipboard.writeText(command).then(() => setCopied(true), () => setCopied(false))
         }}
-        className="mt-0.5 shrink-0 text-muted-foreground hover:text-foreground"
+        className="mt-1 shrink-0 text-muted-foreground hover:text-foreground"
       >
-        {copied ? <Check aria-hidden="true" className="size-3.5 text-success" /> : <Copy aria-hidden="true" className="size-3.5" />}
+        {copied ? <Check aria-hidden="true" className="text-success" /> : <Copy aria-hidden="true" />}
       </Button>
     </div>
   )
@@ -44,7 +44,7 @@ export function UnresolvedCalls({ entity, name, op, className }: { entity: Entit
   useI18n()
   const { status, clear } = clearingCall(entity, name, op)
   return (
-    <div className={cn('flex min-w-0 flex-col gap-1.5 font-sans', className)}>
+    <div className={cn('flex min-w-0 flex-col gap-2 font-sans', className)}>
       <CommandRow label={t('Status command:')} command={status} />
       <CommandRow label={t('Clear command:')} command={clear} />
     </div>

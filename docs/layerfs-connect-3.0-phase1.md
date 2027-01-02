@@ -114,11 +114,16 @@ the first `original` snapshot and merging evidence (Rule 10).
 Evidence strings travel with every attribution (`evidence` list in the UI), and inferred or
 reconciled links are labeled `Reconciled`, never disguised as `Direct`.
 
+A Host that says itself how a record is linked (`attributionType`, `source`, `evidence`, `original` on
+journal rows and version links) is taken at its word, `unknown` included. The order above decides only
+where it leaves that out. An inherited record (`inherited_from`) counts as neither `direct` nor
+`reconciled` by itself.
+
 ## Phase 1 UI inventory
 
 Sidebar `NAV_ITEMS` (`src/renderer/src/components/app-sidebar.tsx`) is fixed to `Projects`,
-`Storage`, `Activity`, `Settings` (in that order), followed only by a `Recent projects`
-collapsible group (up to 6 projects, `New project` button, hover Delete action). The sidebar
+`Storage`, `Activity`, `LayerFS Log`, `Sandbox / Workspace`, `Settings` (in that order), followed
+only by a `Recent projects` collapsible group (up to 6 projects, `New project` button, hover Delete action). The sidebar
 has no footer, status dots, glow auras, Chat item, `New chat`, Recent sessions or Machines item.
 
 - Projects (`#/projects`): 11-column table, search/status filter/grouping/sort, New Project
@@ -131,6 +136,10 @@ has no footer, status dots, glow auras, Chat item, `New chat`, Recent sessions o
   Store dialogs and storage jobs (backup/restore jobs filtered out of the tray).
 - Activity (`#/activity`): global Activity page with `journal` and `cli` sources (CLI source
   reads `/api/cli-activity`, never starts Agent runs), outcome and attribution Badges, row Sheet.
+- LayerFS Log (`#/log`): the Session journals as they were recorded, for all projects or one
+  (`GET /api/sessions/journal`, read only), with the record itself inside each line.
+- Sandbox / Workspace (`#/sandbox`): a project's Sandboxes and mounts, and a terminal for the chosen
+  one. No Host has a terminal API yet: commands are written down as `Not executed`, and nothing is sent.
 - Session (`#/sessions/<id>`): read-only Session detail (summary, adjacent Commits and
   attribution, Turn/Tool call metrics, Errors and recovery without `Can continue`, Recovery
   and persistence with `Save now`/`Reconcile`, Recent activity, Commit diff Sheet). No

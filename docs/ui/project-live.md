@@ -14,7 +14,7 @@ Legend file paths are relative to `src/renderer/src/`; sample names and values i
 
 | [n] | Component | file:line | one line |
 |---|---|---|---|
-| [1] | Trajectory alias branch | components/projects/project-view.tsx:43 | Maps legacy live/chats/sessions/runs ids to Trajectory tab |
+| [1] | Trajectory alias branch | components/projects/project-view.tsx:53 | Maps legacy live/chats/sessions/runs ids to Trajectory tab |
 
 ## States
 

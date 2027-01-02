@@ -1,38 +1,8 @@
-/* History and Files: the three-pane instrument, its graphs and its rows.
-   Tokens come from styles.css; the global reduced-motion rule there settles
-   every animation here, and the few rules below turn the rest off. */
+/* History and Files: branch rows, saved-version ids and the code view. */
 
-/* The instrument: one raised layer that holds the panes. */
-.hist-frame {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-2xl);
-  overflow: hidden;
-  background: var(--glass-card-bg);
-  box-shadow: none;
-}
-
-/* A pane's header: opaque, hairline under it; sticky inside a scroller. */
-.hist-pane-head {
-  position: sticky;
-  top: 0;
-  z-index: 5;
-  flex-shrink: 0;
-  background: var(--grain), var(--card);
-  border-bottom: 1px solid var(--border);
-}
-/* The small caps label that names a pane. */
-.hist-eyebrow {
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--foreground);
-}
 /* Nested trees: a chevron follows its own row, not an expanded ancestor. */
 .chevron[data-open='false'] {
   transform: none;
-}
-/* A side pane sits a step back from the centre one. */
-.hist-side {
-  background-color: color-mix(in oklab, var(--muted) 28%, transparent);
 }
 
 /* Selection is immediate, without a travelling highlight or glow. */
@@ -41,82 +11,22 @@
   background-color: var(--accent);
 }
 
-.hist-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-  padding: 12px;
-  border-bottom: 1px solid var(--border);
-}
-.hist-toolbar > :last-child { margin-left: auto; }
-
 /* A Commit or Layer id. */
 .hash-chip {
   display: inline-flex;
   align-items: center;
-  border-radius: 0.5rem;
-  padding: 1px 6px;
+  border-radius: 8px;
+  padding: 0 8px;
   font-family: var(--font-mono);
   font-size: 14px;
-  line-height: 1.3;
+  line-height: 20px;
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.01em;
-  background-color: color-mix(in oklab, var(--muted) 80%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 7%, transparent);
-  transition:
-    background-color var(--dur-fast) ease-out,
-    color var(--dur-fast) ease-out;
-}
-[aria-selected='true'] .hash-chip,
-.hash-chip[data-on='true'] {
-  background-color: color-mix(in oklab, var(--primary) 12%, var(--card));
-  color: var(--foreground);
-  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--primary) 26%, transparent);
+  background-color: var(--muted);
 }
 
-/* A Branch name in its lane colour (set --lane on it). */
-.lane-chip {
-  color: var(--lane);
-  background-color: color-mix(in oklab, var(--lane) 9%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--lane) 30%, transparent);
-  transition: background-color var(--dur-fast) ease-out;
-}
-.lane-chip:hover {
-  background-color: color-mix(in oklab, var(--lane) 16%, transparent);
-}
-
-/* Graphs stay still; only explicit replay advances the timeline. */
-.hist-draw { stroke-dasharray: none; }
-.hist-halo { display: none; }
-.hist-head { filter: none; }
-.map-label:hover rect,
-.map-label:focus-visible rect { stroke-width: 2; }
-
-/* The Map's canvas: a faint dot grid that scrolls with the drawing. */
-.map-canvas {
-  background-color: color-mix(in oklab, var(--muted) 18%, var(--card));
-}
-/* Small labels on the Map keep a halo of canvas, so lines never cut through them. */
-.map-halo {
-  paint-order: stroke;
-  stroke: color-mix(in oklab, var(--muted) 18%, var(--card));
-  stroke-width: 3px;
-  stroke-linejoin: round;
-}
-.map-label > rect {
-  filter: drop-shadow(0 1px 1.5px rgb(0 0 0 / 0.12));
-}
-.map-now[data-playing='true'] { stroke: var(--primary); }
-.map-progress {
-  height: 2px;
-  transform-origin: left;
-  background-color: var(--primary);
-}
-
-/* The code view: a hairline gutter and a soft line hover. */
+/* The code view: line numbers without a rule, and a soft line hover. */
 .code-view .cm-gutters {
-  border-right: 1px solid color-mix(in oklab, var(--border) 70%, transparent) !important;
+  border-right: 0 !important;
 }
 .code-view .cm-line {
   transition: background-color var(--dur-fast) ease-out;

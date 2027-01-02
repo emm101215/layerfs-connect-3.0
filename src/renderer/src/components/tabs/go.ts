@@ -6,7 +6,8 @@
 import { useEffect } from 'react'
 
 export type GoPlace =
-  | { page: 'storage' | 'log' | 'sandbox'; focus?: string; project?: string; workspace?: string }
+  | { page: 'storage'; focus?: string }
+  | { page: 'log' | 'sandbox'; project: string; workspace?: string }
   | { project: string; tab?: string }
 type Handler = (place: GoPlace) => void
 
@@ -25,16 +26,16 @@ let n = 0
 const focus = (kind: string, name: string) => `${kind}:${name}#${++n}`
 
 export const go = {
-  /** A top-level navigation board. */
-  page: (page: 'storage' | 'log' | 'sandbox') => handler?.({ page }),
+  /** Storage's board. */
+  page: (page: 'storage') => handler?.({ page }),
   /** Store `name`'s page on Storage. */
   store: (name: string) => handler?.({ page: 'storage', focus: focus('store', name) }),
-  /** Project-scoped LayerFS operation history. */
-  log: (project: string) => handler?.({ page: 'log', project }),
-  /** Project Workspaces, optionally focused on one exact Workspace handle. */
-  sandbox: (project: string, workspace?: string) => handler?.({ page: 'sandbox', project, workspace }),
   /** A project's page, at one of its tabs (`sandboxes`, `storage`, …). */
   project: (key: string, tab?: string) => handler?.({ project: key, tab }),
+  /** What was recorded for a project. */
+  log: (project: string) => handler?.({ page: 'log', project }),
+  /** A project's Sandboxes, and the terminal of the mount that goes by `workspace` (see mountsCalled). */
+  sandbox: (project: string, workspace?: string) => handler?.({ page: 'sandbox', project, workspace }),
   get ready() {
     return handler !== null
   },

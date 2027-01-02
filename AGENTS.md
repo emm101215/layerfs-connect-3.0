@@ -19,9 +19,11 @@ sections. Never reintroduce:
   and Host answers 404 (covered by `host/test/server.test.js` and `test/session-journal-service.test.mjs`).
 
 What stays is the dsh-layerfs style LayerFS management surface plus recorded session provenance:
-Projects (create/open/delete/list/search/filter/group/sort/refresh), Project tabs (`Files`, `History`,
+Projects (create/open/delete/list/search/filter/group/sort/refresh), Project tabs (`History`, `Files`,
 `Trajectory`, `Workspaces`, `Activity`), Storage/Stores (push/pull/move, PostgreSQL connect, Doctor,
 job progress; no backup/restore), global Activity (`journal` + `cli` sources, `/api/cli-activity` read-only),
+LayerFS Log (the same Session journal as it was recorded), Sandbox / Workspace (a project's mounts and a
+terminal for the chosen one, which runs nothing while no Host has a terminal API),
 read-only Session detail with Commit attribution, import from project LayerFS session stores
 (`GET /api/sessions/portable`, `POST /api/sessions/import`, `ImportSessionDialog` on Trajectory), and
 Session journal persistence (`save` / `reconcile` metadata sync only, never agent execution).
@@ -64,8 +66,9 @@ imported `.ts` files in tests).
 - Renderer (used by both Electron and web preview): `src/renderer/index.html`,
   `src/renderer/preview-bridge.ts` (browser bridge), `src/renderer/src/App.tsx`,
   `src/renderer/src/components/ui/` (shadcn primitives),
-  `src/renderer/src/components/shared/` (shared business badges/dialogs/diff),
-  feature folders (`projects/`, `sessions/`, `activity/`, `storage/`,
+  `src/renderer/src/components/shared/` (lines, status words, facts and filter menus, dialogs, diff),
+  `src/renderer/src/components/strata/` (stacks of plates),
+  feature folders (`projects/`, `sessions/`, `activity/`, `log/`, `sandbox/`, `storage/`,
   `settings/`, `tabs/`, `motion/`; the coding agent `chat/` and `live/` folders were
   deleted), `src/renderer/src/tokens.css`,
   `src/renderer/src/styles.css`, `src/renderer/src/cindy-theme.css`, and
@@ -80,7 +83,8 @@ imported `.ts` files in tests).
   and exposes read-only `/api/sessions/*` routes plus import and persistence sync.
   Tests live in `test/*.test.mjs` and `host/test/*.test.js`.
 - shadcn config: `components.json` (`style: radix-nova`, aliases `@/components`,
-  `@/components/ui`, CSS `src/renderer/src/styles.css`, `lucide` icons).
+  `@/components/ui`, CSS `src/renderer/src/styles.css`). Generated components import `lucide`;
+  switch those imports to `@/components/icons`.
 
 ## UI development: use the web preview first
 
@@ -113,19 +117,19 @@ explicitly asks for desktop verification. Use the browser preview instead.
   vibrancy styling. Valid routes (`src/shared/hash-route.ts`) are `#/projects`
   (default when hash is empty or unparseable), `#/projects/<project>/<tab>/<branch>?commit=&focus=`,
   `#/sessions/<id>` (read-only Session record detail), `#/storage?focus=store:<name>`,
-  `#/activity` and `#/settings`. `#/chat`, `#chat`, `#/machines`, `#compute` and unknown
-  hashes parse to `null` and `App.tsx` canonicalizes the URL back to the current valid route.
+  `#/activity`, `#/log?project=<key>`, `#/sandbox?project=<key>&workspace=<name>` and
+  `#/settings`. `#/chat`, `#chat`, `#/machines`, `#compute` and unknown hashes parse to `null`
+  and `App.tsx` canonicalizes the URL back to the current valid route.
   There are no Machine, Chat or Backup/Restore/Bucket entry points; machine names on
   Stores/Workspaces are plain text, and machine targeting inside Push/Move pickers is a form
   field, not an entry. Legacy `#projects/...` hashes are also parsed by `src/shared/hash-route.ts`.
-- Verify at 1280x820 and 900x600, and with `?mac=1`. Wide tables (Projects 11 columns,
-  Trajectory, Workspaces, Activity 10 columns, Session Commits) are allowed to
-  scroll horizontally inside their own `table-container`; page `scrollWidth` must
+- Verify at 1280x820 and 900x600, and with `?mac=1`. Lists fit their page at both sizes and
+  nothing scrolls sideways but code and diffs; page `scrollWidth` must
   stay `<= innerWidth` and `main` must fit viewport height (`flex-1` height chain
   in `<main className="vt-page ...">`, never `h-svh` inside pages).
-- Keep shared views shared: Project `Files` / `History` / `Trajectory` / `Workspaces` /
+- Keep shared views shared: Project `History` / `Files` / `Trajectory` / `Workspaces` /
   `Activity` tabs live in `src/renderer/src/components/projects/project-view.tsx`; only
-  the project `Activity` tab embeds `ActivityPage` with `embedded` (`project-view.tsx:400`).
+  the project `Activity` tab embeds `ActivityPage` with `embedded`.
 - Update the page's spec in `docs/ui/*.md` in the same change as its code
   (conventions in `docs/ui/README.md`; legend `file:line` paths are relative to
   `src/renderer/src/`).
@@ -139,12 +143,14 @@ Run from the repository root:
 - Targeted renderer / contract / bridge unit tests (fast, platform independent):
 
   ```sh
-  node --test --test-timeout=60000 test/hash-route.test.mjs test/connect-contracts.test.mjs test/host-launch.test.mjs test/host-client-bridge.test.mjs test/job-progress.test.mjs test/ui-contracts.test.mjs test/i18n.test.mjs test/session-metrics.test.mjs test/session-journal-service.test.mjs test/desktop-host-startup.test.mjs
+  node --test --test-timeout=60000 test/hash-route.test.mjs test/connect-contracts.test.mjs test/host-launch.test.mjs test/host-client-bridge.test.mjs test/job-progress.test.mjs test/ui-contracts.test.mjs test/strata.test.mjs test/glide.test.mjs test/activity-log.test.mjs test/i18n.test.mjs test/session-metrics.test.mjs test/session-journal-service.test.mjs test/desktop-host-startup.test.mjs test/saved-reads.test.mjs test/store-facts.test.mjs test/host-paging.test.mjs test/workspaces.test.mjs test/host-start.test.mjs test/attribution.test.mjs test/log-paging.test.mjs test/session-keeping.test.mjs test/layerfs-log.test.mjs test/terminal.test.mjs
   ```
 
   `node --test` importing `.ts` prints `MODULE_TYPELESS_PACKAGE_JSON` on Node 24;
   that warning is expected. Bare `node --test test/` fails on Node 24; pass files
-  or globs.
+  or globs. `test/host-paging.test.mjs` runs the renderer's own reads through the bridge check and
+  the real Host routes on a LayerFS in memory (`test/support/layerfs-stand-in.mjs`);
+  `test/support/renderer.mjs` loads `@/` modules in Node.
 - Session journal tests: cross-platform `node --test --test-timeout=60000 test/session-journal-service.test.mjs`
   and `node --test host/test/session-store.test.js` (some Windows runs hit `rmSync` EPERM because
   SQLite catalogs are not closed in `after`, and POSIX `chmod` read-only directory checks do not
@@ -165,7 +171,7 @@ Run from the repository root:
 ## UI rules (enforced by review and `test/ui-contracts.test.mjs`)
 
 - Compose shadcn primitives from `components/ui` (`Dialog`, `AlertDialog`, `Alert`,
-  `Badge`, `Empty`, `Separator`, `Sheet`, `Table`, `Tabs`, `Switch`, ...). Never
+  `Badge`, `Empty`, `Sheet`, `Tabs`, `Switch`, ...). Never
   hand-write lookalike dialogs, badges, alerts or empty states, and do not
   duplicate shadcn components. In `components/ui/` import `cn` from `"cn"`.
 - Separate page shells (`*Page`, `*Home`, `*View`) from business components and
@@ -177,59 +183,121 @@ Run from the repository root:
   `text-gray-600`, hex classes), and no `space-x-*` / `space-y-*` (use `flex`/`grid`
   `gap-*`). Do not override `tokens.css` / `styles.css` / `cindy-theme.css` ad hoc
   per page or create page-local color or font systems.
-- Typography: Inter Variable + CJK fallbacks via `--font-sans`; minimum UI text
-  size is 14px (`text-sm`), never render `<14px` small print or tiny subtitle lines
-  (secondary facts use 14px `text-muted-foreground` or `title`/detail Sheet; a
-  `styles.css` floor also pins legacy `text-xs` / `text-[8.5px..13.5px]` to
-  `0.875rem`). Section titles are `CardTitle` at `text-base` 16px / 500 (inner
-  sub-section headings `text-sm` / 500), one visible page `h1` per route at 20px /
-  500 (use `PageHeader`), session prose ~15px. Monospace (`font-mono`) is for
-  Commit id, Branch, path, command/argv, code, diff and identifiers that need
-  alignment; normal errors, `Unavailable`, `Denied` and `Unknown` use UI sans.
-  Tabular numbers (`tabular-nums`) for aligned counts/times.
-- Radii and spacing: 4px spacing scale (8/12/16/24/32px); `--radius-control` is
-  `9999px` so text buttons are pills (`rounded-full`), while icon buttons, inputs
-  and Select triggers are `12px` (`--radius-composer` / `rounded-xl`, enforced in
-  `cindy-theme.css`); Card, Dialog, Sheet, AlertDialog and large panels
-  (`.hist-frame`) are `rounded-2xl` = 16px; `rounded-xl` = 12px for inset alerts
-  and inner sub-surfaces; Badge and status chips are `rounded-full` pills (do not
-  put `glass-liquid` on pills or 16px panels, it overrides radius). Every primary
-  block on a page is its own shadcn `Card` partition (`CardHeader` + `CardTitle`,
-  optional `CardAction`); inside a Card use `border-t pt-4` `<section>` sub-blocks
-  and flat `bg-muted/30` inset surfaces, never Card-in-Card or glass decoration.
-  Do not inflate radius tokens with multipliers.
+- Design rules (`design.md` has the full list; they replace the earlier Card-partition and
+  Inter rules): no boxes inside boxes and no spare divider lines; no slogans, subtitles or
+  explanatory copy; about 90% neutral and 10% one accent (`--primary`); no gradients, glows or
+  heavy shadows. `Card` is an unframed page section, so never give it a border, ring or fill.
+- Typography: Geist via `--font-sans`, Geist Mono via `--font-mono`, CJK fallbacks after both.
+  Titles are 18px / 600 (`text-lg font-semibold`); body is 14px or 16px at 400 or 500; never below
+  14px (a `styles.css` floor pins legacy small sizes). Main text `#181818` (`text-foreground`),
+  secondary `#6a6a6a` (`text-muted-foreground`). Monospace is for Commit id, Branch, path,
+  command/argv, code, diff and identifiers that need alignment; normal errors, `Unavailable`,
+  `Denied` and `Unknown` use UI sans. `tabular-nums` for aligned counts/times.
+- Icons: only from `@/components/icons` (Reicon). Each is an 18px glyph with a 1.5px line in a 24px
+  box set by `.icon`; do not add size classes to icons. A new icon is one more export there.
+- Radii and spacing: all spacing is a multiple of 4px (no `*.5` spacing utilities); radii run from
+  8px to 40px by size and level (`--radius-composer` 12px, `--radius-panel` 16px, pills for text
+  buttons and badges).
+- Secondary row actions stay hidden until hover or focus: `reveal-host` on the row and
+  `reveal-action` on the control. Multi-level menus use `DropdownMenuSub`, whose Radix base
+  already has the open delay, close delay and safe triangle.
 - State semantics: never show `unknown`, interrupted or unconfirmed results as
   `Success` or `Direct`; `Refused`/`Denied` and `Unavailable` preserve the original
   error code/type. Never render literal `undefined`, `NaN` or `[object Object]`:
   normalize optional fields to `null` and guard with `!== null` or
   `typeof v === 'number'`. Five Commit attribution kinds (`Direct`, `Reconciled`,
   `Imported`, `Manual`, `Unknown`) use `AttributionBadge`
-  (`components/shared/attribution-badge.tsx`) with distinct color tokens, an icon
-  and text label (color is never the only signal); `Unknown` is neutral.
+  (`components/shared/attribution-badge.tsx`), told apart by icon and text label; only
+  `Direct` uses the accent; `Unknown` is neutral. Every page gets the kind from
+  `components/shared/attribution-utils.ts`: what the Host says itself (`attributionType`, `source`,
+  `evidence`, `original`) stands, also `unknown`; only what an older Host leaves out goes by
+  `classifyAttribution`. That a record was inherited proves no reconciliation, and nothing missing of a call
+  is filled in from the page that shows it. Covered by `test/attribution.test.mjs`.
 - Accessibility: every icon button has `aria-label`; visible `focus-visible` ring;
-  keyboard navigation on trees, file tabs, Lineage rows (`ArrowUp/Down/Left/Right`,
-  `Home/End`) and tables; `Escape` closes overlays/menus/sheets and returns focus
+  keyboard navigation on trees, file tabs, the History stack and time slider (arrows,
+  `Home/End`) and lists; `Escape` closes overlays/menus/sheets and returns focus
   to the trigger (or the visible `#sidebar-toggle` after sidebar collapse); no
   nested interactive elements inside `<button>`; `aria-labelledby` +
   `aria-describedby` wired on Dialog/Sheet/AlertDialog. Body text contrast must
   meet WCAG AA (>= 4.5:1, >= 3:1 for large text).
-- Sidebar: `NAV_ITEMS` (`app-sidebar.tsx:42`) order is `Projects, Storage, Activity, Settings`.
-  There is no `New chat` button, no `Recent sessions` group, no `Agents idle` label, no
-  `StorageActivityLine` and no sidebar footer (`SidebarFooter` and `HostStatusBadge` are not
-  rendered; `useHostBridgeState()` from `components/shared/host-status-badge.tsx` lets pages
-  show `AsyncBanner` / `LoadError` themselves). `Recent projects` shows up to 6 projects with a
-  `New project` (`+`) button and hover `SidebarMenuAction` Delete (`app-sidebar.tsx:229`).
-  Status chips use icons + text Badges without colored LED dots or pulse rings; page/table
-  filler captions and decorative aura/cursor glow components (`RunAura`, `CursorAura`, `HeroTile`)
-  are removed. Desktop fold uses the single `#sidebar-toggle` trigger in `window-bar.tsx:19`
-  (mounted only when the sidebar is closed; `#sidebar-close` at `app-sidebar.tsx:143` is a
-  distinct id in the open header) and `Ctrl+B` / `Cmd+B` (`ui/sidebar.tsx:100` checks
-  `event.key.toLowerCase()` so CapsLock works). Compact mode is `max-width: 1023px`
-  (`COMPACT_SIDEBAR_QUERY` in `App.tsx` matches `ui/sidebar.tsx`) and opens an overlay
-  (`.shell-sidebar-wrap` `z-index: 40`, scrim `.shell-sidebar-dismiss` `z-index: 30` in
-  `app-shell.css:38-63`) without persisting `connect.sidebar`.
+- Sidebar: an 88px rail of icons that opens to 260px (`docs/ui/shell.md`). `NAV_ITEMS` order is
+  `Projects, Storage, Activity, LayerFS Log, Sandbox / Workspace, Settings`. `#sidebar-toggle` is the rail's logo button and
+  `#sidebar-close` the open sidebar's; only one exists at a time. The rail is the default and the
+  choice is kept in `connect.sidebar`, except below 1024px, where the sidebar opens over the page.
+  There is no `New chat`, `Recent sessions`, `Agents idle`, `StorageActivityLine`, footer or
+  `HostStatusBadge`; pages show `HostNotice` / `LoadError` themselves. No LED dots, pulse rings,
+  aura or cursor glow components.
+- Stacks: Projects and History draw saved versions as plates (`components/strata/slab.tsx`). What a
+  stack holds is decided in `data/strata.ts`, tested by `test/strata.test.mjs`: never draw a version
+  LayerFS did not return, and mark the place where versions were not read (`Strata.unread`) instead of
+  drawing its two sides as neighbors. Move plates by CSS
+  transform so dragging the timeline stays at 60 frames a second, and read a version's files and
+  links only once it stays on show. Storage and a Store's page use `strata/strata-column.tsx`: a
+  plate per Store as thick as its size, a plate per project all alike.
+- Reading LayerFS: one view shows one saved version. Keep the id its first answer gives (`at.id`, `head`,
+  `from`) and send it with every later read; only an explicit Refresh or `Newer version` moves it.
+  Everything paged is a `Paged` (`data/paged.ts`) read on by LayerFS's own `next`, where an empty page is
+  not the end, and it says so while it is not whole (`ReadOn`). What is read of a saved version is kept
+  under a key that names that version (`host/saved-files.ts`), so a late reply never lands in another
+  view. Byte counts are 64-bit integers (`data/exact.ts`): compare, add and scale them before anything
+  becomes a `number`. What LayerFS left out is unknown, not none (`data/store-status.ts`).
+- After a refusal: each read is sent once. Reading on along successful answers may go by itself; once
+  LayerFS refuses (`Busy`, `Capacity`, anything), keep what was read with the reason, and send nothing
+  again until the reader presses Retry, `Read in smaller pages` or Refresh. Polls and events read only
+  overviews again (the catalog, a project's state, Storage); a page then reads what is new by their
+  account, skips what was refused or is on its way, and asks for nothing while the overview says that
+  the Store refuses. Covered by `test/host-paging.test.mjs`.
+- First use and a Host that is away (`host/start.ts`): `GET /api/capabilities` comes before every other read, and
+  of a home that is `uninitialized` nothing is read (`FirstUse`). A Host without that address (404, like the one in
+  this repository) is read as before. `POST /api/home/initialize` and a restart happen only when the reader presses,
+  and once; after a failed or lost answer only the capabilities are read until they said how things stand. From
+  `offline` until `connected` nothing is sent: reads and changes fail as `NotSent`, one `Restart the Host` per page
+  takes the place of every Retry, and a page's parts say `Not read yet`. Afterwards what is on screen is read again
+  through `onReadable` / `useReadable`, never a change. A read refused while the bridge is connected keeps its Retry.
+  Covered by `test/host-start.test.mjs`.
+- Sandboxes and Workspaces: a listed Sandbox was not asked (`unread`), so it is not empty; `host/use-mounts.ts`
+  asks each once and keeps every answer under the instance it is of (`data/workspaces.ts`: a Sandbox by its time
+  and run, a mount by its `workspaceRef`), because names, paths and drive letters are used again. Requests go by
+  `workspaceRef`, or by a handle without a drive letter or a backslash. Either dirty count alone is a change.
+  Discard and force close are offered only where LayerFS can (`canForce`, not WinFsp) and never while an outcome
+  is unknown, and Discard only for changes known to be there. Save what an answer says of a Sandbox's state
+  before its refusal; one that did not answer is `unknown`, not as it was listed. `WorkspaceUnmounted` is an
+  end whose cleanup failed, not a refusal: nothing is sent for that mount again. Covered by
+  `test/workspaces.test.mjs`.
+- Logs (a Session's journal and trace, Trajectory, Activity, CLI calls): one reader for all (`data/log.ts`,
+  `host/use-log.ts`), sources in `components/activity/read.ts`. A later page is asked for with the same question
+  and the Host's place as it came. The count stands at the top while not all is read, and `LogEnd` leads on. A poll
+  reads the newest page only and lays it over the rest where the numbers add up. On `409 StaleCursor`, or when they
+  do not, keep what was read and ask for nothing until the reader presses `Read it again`. Keep items the same
+  objects while nothing of them changed: `ActivityLog` draws only the others. Covered by `test/log-paging.test.mjs`.
+- Keeping a Session's record: `save` and `reconcile` are all there is, never `adopt`. What is in the way of each is
+  decided in `data/session-keeping.ts` and said in the menu. `portable` is no right to write: a `readOnly` copy, another
+  owner, no project, no LayerFS CLI or a save under way switch both off, and `save-unknown` leaves only Reconcile.
+  Covered by `test/session-keeping.test.mjs`.
+- LayerFS Log is `ActivityLog` with `exact`: LayerFS's own names, seconds, and the record inside the line. Activity has
+  the plain words. Of a record only its own fields are shown (`recordOf` in `data/log-record.ts`): never its
+  arguments, `original`, `env` or anything else a Host may add. Covered by `test/layerfs-log.test.mjs`.
+- Terminal: what runs a command is behind `TerminalAdapter` (`data/terminal.ts`), and `host/terminal-adapter.ts` is the
+  one place to put a real one. Until a Host has a terminal API a command is written down as `Not executed`; no output,
+  exit code or connection is made up. The page reads and ends mounts only through `host/use-mounts.ts` and `EndMount`,
+  and opens no other mount in place of one that was asked for. Covered by `test/terminal.test.mjs`.
+- Lists: everything that is not a stack is plain lines (`components/shared/lines.tsx`): `LineGroup`
+  with its heading beside it, `Line` that opens in place or leads to a page, `LineFacts` for the
+  rest. No tables, column headings, frames, pagination bars or detail Sheets for list items. A state
+  is `StatusWord` (icon and word), shown only when something is wrong or under way. A page's facts
+  go in `FactsButton`, its filters, grouping, sorting and refresh in one `ViewMenu`.
+- Fields: inputs and selects are 36px high with the same fill; page headers are as tall on every
+  page, so the title never shifts between them.
+- Continuity (`design.md`): what is pressed becomes the next state, it never vanishes and comes
+  back. Mark a title on both pages with `data-carry="title:<id>"` and pass its id to
+  `viewTransition`; hand plates over with `useLeavePlates` / `takePlates` / `flyFrom`
+  (`strata/flight.ts`); move list items with `useFlip`; keep a page's state with `useKept` and
+  `useKeptScroll`; draw what is already known (`useHostQuery` with a cache key, `beginHistory`) before
+  asking again. Whatever follows a pointer or a wheel is drawn from one `Glide`, not from a CSS
+  transition. Check a change at a tenth of its speed.
 - Motion: functional transitions only (`opacity`, `transform`, width/height,
-  color/border): 150ms fast, 200ms base, 250ms page/reveal, up to 400ms expand.
+  color/border): 150ms fast, 200ms base, 250ms page/reveal, up to 400ms expand, and up to 520ms for
+  things that cross the page.
   Respect `prefers-reduced-motion` (`styles.css` and `motion-reduce:` utilities) so
   animations/transitions collapse to near-zero duration while keeping state and
   focus changes understandable. Never add decorative glows, cursor auras, LED status dots,

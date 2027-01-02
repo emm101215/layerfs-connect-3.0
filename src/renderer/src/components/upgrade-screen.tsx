@@ -6,7 +6,7 @@
 // build started is closed with that build (its `why` gives the command). So
 // this screen lists them in LayerFS's words and checks again; the next call
 // that finds nothing live converts the home, and every page works again.
-import { Check, Copy, LoaderCircle, RotateCw, TriangleAlert } from 'lucide-react'
+import { AlertTriangle, ArrowsRotate, Check, Copy, Loader } from '@/components/icons'
 import { useEffect, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
@@ -46,7 +46,7 @@ export function UpgradeScreen({ refusal }: { refusal: HostError }) {
       <div className="flex w-full max-w-2xl flex-col gap-4 rounded-2xl bg-card px-7 py-6 ring-1 ring-foreground/10">
         <header className="flex items-start gap-3">
           <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-warning/10 text-warning">
-            <TriangleAlert className="size-5" />
+            <AlertTriangle />
           </span>
           <div className="min-w-0">
             <h1 className="text-base font-semibold">{sandboxes.length ? t('Upgrading this home: close Sandboxes {list}', { list: sandboxes.join(', ') }) : t('Upgrading this home')}</h1>
@@ -59,16 +59,16 @@ export function UpgradeScreen({ refusal }: { refusal: HostError }) {
           {related.map((r) => {
             const run = r.why ? command(r.why) : null
             return (
-              <li key={`${r.kind}:${r.name}`} className="flex min-w-0 flex-col gap-1 px-4 py-2.5">
+              <li key={`${r.kind}:${r.name}`} className="flex min-w-0 flex-col gap-1 px-4 py-3">
                 <span className="text-sm">
                   <span className="text-muted-foreground">{r.kind}</span> <span className="font-mono font-semibold">{r.name}</span>
                 </span>
                 {r.why && <span className="text-sm break-words text-muted-foreground">{r.why}</span>}
                 {run && (
                   <span className="flex items-center gap-2">
-                    <code className="min-w-0 truncate rounded-lg bg-foreground/[0.05] px-2 py-0.5 text-sm">{run}</code>
+                    <code className="min-w-0 truncate rounded-lg bg-foreground/[0.05] px-2 py-1 text-sm">{run}</code>
                     <Button size="sm" variant="ghost" className="px-2 text-sm" onClick={() => void navigator.clipboard.writeText(run).then(() => setCopied(run))}>
-                      {copied === run ? <Check className="size-3" /> : <Copy className="size-3" />}
+                      {copied === run ? <Check /> : <Copy />}
                       {t(copied === run ? 'Copied' : 'Copy')}
                     </Button>
                   </span>
@@ -82,7 +82,7 @@ export function UpgradeScreen({ refusal }: { refusal: HostError }) {
         </p>
         <div className="flex justify-end">
           <Button size="sm" className="rounded-xl" disabled={checking} onClick={() => void check()}>
-            {checking ? <LoaderCircle className="size-3.5 animate-spin" /> : <RotateCw className="size-3.5" />}
+            {checking ? <Loader className="animate-spin" /> : <ArrowsRotate />}
             {t('Check again')}
           </Button>
         </div>

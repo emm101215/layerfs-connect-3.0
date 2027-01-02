@@ -1,3 +1,4 @@
+import { type Exact, exactOf } from '@/data/exact'
 import { getLocale, t, localeTag } from '@/i18n'
 // Small formatters shared by the project, storage and compute pages.
 
@@ -18,6 +19,19 @@ export function ago(at: number | null | undefined, now = Date.now()): string {
   return new Intl.RelativeTimeFormat(localeTag(), {numeric: 'always'}).format(-Math.round(m / (24 * 60)), 'day')
 }
 
+/** The day a moment falls on: "Today", "Yesterday", "Dec 30"; with its year once that is not this one. Where it takes two lines, the year has one to itself. */
+export function dayWords(at: number | null | undefined, now = Date.now()): string {
+  const ms = toMs(at)
+  if (ms === null) return t('unknown time')
+  const day = new Date(ms).toDateString()
+  if (day === new Date(now).toDateString()) return t('Today')
+  const before = new Date(now)
+  before.setDate(before.getDate() - 1)
+  if (day === before.toDateString()) return t('Yesterday')
+  const thisYear = new Date(ms).getFullYear() === new Date(now).getFullYear()
+  return new Intl.DateTimeFormat(localeTag(), { month: 'short', day: 'numeric', ...(!thisYear && { year: 'numeric' }) }).format(ms).replace('年', '年\u200b')
+}
+
 /** A local date and time, for tooltips. */
 export const when = (at: number | null | undefined) => {
   const ms = toMs(at)
@@ -25,17 +39,24 @@ export const when = (at: number | null | undefined) => {
 }
 
 /** "1.2 MB", "340 KB", "12 B". Decimal units, like Docker and Finder. */
-export function bytes(n: number | null | undefined): string {
-  if (n === null || n === undefined || !Number.isFinite(n)) return '—'
-  if (n < 1000) return `${n} B`
-  const units = ['KB', 'MB', 'GB', 'TB']
-  let v = n / 1000
+export function bytes(n: Exact | null | undefined): string {
+  const count = typeof n === 'number' ? n : exactOf(n)
+  if (count === null || (typeof count === 'number' && !Number.isFinite(count))) return '—'
+  if (count < 1000) return `${count} B`
+  const units = ['KB', 'MB', 'GB', 'TB', 'PB', 'EB']
+  let v = Number(count) / 1000
   let i = 0
   while (v >= 1000 && i < units.length - 1) {
     v /= 1000
     i++
   }
   return `${v >= 100 ? Math.round(v) : v.toFixed(1)} ${units[i]}`
+}
+
+/** The same count in full, for tooltips: "1,204,332 B". */
+export function allBytes(n: Exact | null | undefined): string | undefined {
+  const count = exactOf(n)
+  return count === null ? undefined : `${count.toLocaleString(localeTag())} B`
 }
 
 /**

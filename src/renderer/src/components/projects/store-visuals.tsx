@@ -95,7 +95,7 @@ export function SavedRing({ saved, wait = 0 }: { saved: number; wait?: number })
       </svg>
       <span className="absolute inset-0 flex flex-col items-center justify-center leading-none">
         <span className="text-base font-semibold tabular-nums">{Math.round(shown ?? 0)}%</span>
-        <span className="mt-0.5 text-sm text-muted-foreground">{tr("saved")}</span>
+        <span className="mt-1 text-sm text-muted-foreground">{tr("saved")}</span>
       </span>
     </div>
   )
@@ -157,11 +157,11 @@ export function DiskFlow({ t, onDisk }: { t: StoreStats; onDisk: number }) {
       <div className="grid grid-cols-4 text-center">
         {stages.map((s, i) => (
           <div key={s.label} className="sc-fade flex flex-col items-center px-1" style={delay(at(i))}>
-            <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
+            <span className="flex items-center gap-2 text-sm text-muted-foreground">
               <span className="size-2.5 shrink-0 rounded-[2px]" style={{ background: s.color }} />
               {tr(s.label)}
             </span>
-            <CountBytes value={s.value} wait={at(i)} className="mt-1 text-xl font-semibold tracking-[-0.02em]" />
+            <CountBytes value={s.value} wait={at(i)} className="mt-1 text-lg leading-7 font-semibold tracking-[-0.02em]" />
             <span className="text-sm text-muted-foreground tabular-nums">
               {tr(s.sub)}
               {i > 0 && t.logical > 0 && <> · {pct(s.value / t.logical)}</>}
@@ -225,7 +225,7 @@ export function DiskFlow({ t, onDisk }: { t: StoreStats; onDisk: number }) {
           steps.map(([n, what], i) => (
             <span
               key={what}
-              className="sc-pop absolute top-1/2 flex items-baseline gap-1 rounded-full bg-card px-2.5 py-1 text-sm whitespace-nowrap ring-1 ring-foreground/10 tabular-nums"
+              className="sc-pop absolute top-1/2 flex items-baseline gap-1 rounded-full bg-card px-3 py-1 text-sm whitespace-nowrap ring-1 ring-foreground/10 tabular-nums"
               style={delay(at(i) + 420, { left: (cx(i) + cx(i + 1)) / 2, transform: 'translate(-50%, -50%)' })}
             >
               <span className="font-semibold text-foreground">{n}</span>
@@ -288,7 +288,7 @@ export function GrowthChart({ t }: { t: StoreStats }) {
     <div>
       <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
         {series.map((s) => (
-          <span key={s.key} className="flex items-center gap-1.5">
+          <span key={s.key} className="flex items-center gap-2">
             <span className="h-0.5 w-3 rounded-full" style={{ background: s.color }} />
             {tr(s.label)}
             <CountBytes value={last[s.key]} className="font-mono text-foreground" />
@@ -358,7 +358,7 @@ export function GrowthChart({ t }: { t: StoreStats }) {
           <div className={cn(TIP, 'w-64')} style={{ left: Math.min(Math.max(0, x(hover!) - 128), Math.max(0, width - 256)) }}>
             <p className="truncate font-medium">{picked.commit ? picked.commit.message || shortId(picked.commit.id) : tr(t.partial ? "Before these Commits" : "Init and the Layers")}</p>
             {picked.commit && <p className="truncate font-mono text-sm text-muted-foreground">{picked.commit.branch}</p>}
-            <dl className="mt-1.5 grid grid-cols-2 gap-2">
+            <dl className="mt-2 grid grid-cols-2 gap-2">
               {series.map((s) => (
                 <div key={s.key}>
                   <dt className="flex items-center gap-1 text-faint">
@@ -406,7 +406,7 @@ export function CommitBars({ commits }: { commits: CommitStorage[] }) {
         <div
           role="img"
           aria-label={tr("Bytes each of the newest {value1} Commits added", {value1: shown.length})}
-          className="flex h-[156px] items-end gap-[3px] border-b border-border bg-[linear-gradient(to_top,var(--border)_1px,transparent_1px)] bg-[size:100%_50%]"
+          className="flex h-[156px] items-end gap-1 border-b border-border"
         >
           {shown.map((c, i) => {
             const color = kindOf(c.kind).color
@@ -420,8 +420,7 @@ export function CommitBars({ commits }: { commits: CommitStorage[] }) {
                   )}
                   style={{
                     height: `max(2px, ${((c.stored / max) * 100).toFixed(2)}%)`,
-                    background: `linear-gradient(to top, color-mix(in oklab, ${color} 55%, transparent), ${color})`,
-                    boxShadow: hover === i ? `0 0 12px -2px ${color}` : undefined,
+                    background: color,
                     animationDelay: first.current ? `${300 + Math.min(i, 40) * 16}ms` : '0ms',
                   }}
                 />
@@ -434,14 +433,14 @@ export function CommitBars({ commits }: { commits: CommitStorage[] }) {
             className={cn(TIP, 'w-80')}
             style={{ left: `clamp(0px, calc(${((hover! + 0.5) / Math.max(shown.length, 1)) * 100}% - 10rem), calc(100% - 20rem))` }}
           >
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-2">
               <span className="size-2 shrink-0 rounded-[2px]" style={{ background: kindOf(picked.kind).color }} />
               <span className="font-medium whitespace-nowrap">{tr(kindOf(picked.kind).label)}</span>
               <span className="font-mono text-faint">{shortId(picked.id)}</span>
               <span className="ml-auto min-w-0 truncate font-mono text-muted-foreground">{picked.branch}</span>
             </div>
             {picked.message && <p className="mt-1 line-clamp-2 text-muted-foreground">{picked.message}</p>}
-            <dl className="mt-1.5 grid grid-cols-3 gap-2 tabular-nums">
+            <dl className="mt-2 grid grid-cols-3 gap-2 tabular-nums">
               <div>
                 <dt className="text-faint">{tr("added")}</dt>
                 <dd className="font-mono">{bytes(picked.stored)}</dd>
@@ -480,7 +479,7 @@ export function CommitKinds({ commits }: { commits: CommitStorage[] }) {
   if (kinds.length === 0) return null
   return (
     <div className="mt-4">
-      <div className="flex h-2 gap-[2px] overflow-hidden rounded-full bg-muted" role="img" aria-label={tr("Added bytes by kind of Commit")}>
+      <div className="flex h-2 gap-1 overflow-hidden rounded-full bg-muted" role="img" aria-label={tr("Added bytes by kind of Commit")}>
         {kinds.map((k, i) => (
           <span
             key={k.kind}
@@ -494,9 +493,9 @@ export function CommitKinds({ commits }: { commits: CommitStorage[] }) {
           />
         ))}
       </div>
-      <ul className="mt-2.5 flex flex-col gap-1.5 text-sm">
+      <ul className="mt-3 flex flex-col gap-2 text-sm">
         {kinds.map((k, i) => (
-          <li key={k.kind} className="sc-fade flex min-w-0 items-baseline gap-1.5" style={delay(600 + i * 160)}>
+          <li key={k.kind} className="sc-fade flex min-w-0 items-baseline gap-2" style={delay(600 + i * 160)}>
             <span className="size-2 shrink-0 translate-y-px rounded-[2px]" style={{ background: k.color }} />
             <span className="truncate text-muted-foreground">{tr(k.label)}</span>
             <span className="ml-auto font-mono tabular-nums">{bytes(k.stored)}</span>

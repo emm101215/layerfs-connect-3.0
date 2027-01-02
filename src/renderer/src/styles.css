@@ -1,7 +1,8 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "@fontsource-variable/inter";
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
 @import "./tokens.css";
 @import "./cindy-theme.css";
 
@@ -9,10 +10,14 @@
    single light semantic palette lives in tokens.css; cindy-theme.css adapts the
    existing surfaces without replacing their component ownership. */
 
-@theme inline {
+/* Not inline: plain CSS and CodeMirror read these as variables too. */
+@theme {
   --font-heading: var(--font-sans);
-  --font-sans: "Inter Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Microsoft YaHei UI", "Noto Sans CJK SC", Arial, sans-serif;
-  --font-mono: "SFMono-Regular", "Cascadia Code", "JetBrains Mono", Menlo, Consolas, "Noto Sans Mono CJK SC", monospace;
+  --font-sans: "Geist Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Microsoft YaHei UI", "Noto Sans CJK SC", Arial, sans-serif;
+  --font-mono: "Geist Mono Variable", "SFMono-Regular", "Cascadia Code", "JetBrains Mono", Menlo, Consolas, "Noto Sans Mono CJK SC", monospace;
+}
+
+@theme inline {
   --font-weight-semibold: 600;
   --font-weight-medium: 500;
   --font-weight-bold: 600;
@@ -51,12 +56,6 @@
   --color-danger-label: var(--danger-label);
   --color-code-background: var(--code-background);
   --color-code-line-number: var(--code-line-number);
-  --color-terminal-background: var(--terminal-background);
-  --color-terminal-foreground: var(--terminal-foreground);
-  --color-terminal-muted: var(--terminal-muted);
-  --color-terminal-border: var(--terminal-border);
-  --color-terminal-error: var(--terminal-error);
-  --color-terminal-success: var(--terminal-success);
   --color-diff-add: var(--diff-add);
   --color-diff-del: var(--diff-del);
   --color-attribution-direct: var(--attribution-direct);
@@ -94,14 +93,16 @@
   --shadow-highlight: var(--highlight);
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-out-soft: cubic-bezier(0.25, 0.8, 0.35, 1);
+  --ease-travel: cubic-bezier(0.4, 0, 0.1, 1);
   --animate-reveal: reveal var(--dur-slow) var(--ease-out-expo) backwards;
-  --radius-sm: 0.25rem;
+  --radius-xs: 0.5rem;
+  --radius-sm: 0.5rem;
   --radius-md: 0.5rem;
   --radius-lg: 0.75rem;
   --radius-xl: 0.75rem;
   --radius-2xl: 1rem;
-  --radius-3xl: 1.25rem;
-  --radius-4xl: 1.5rem;
+  --radius-3xl: 1.5rem;
+  --radius-4xl: 2rem;
 }
 
 @layer base {
@@ -309,6 +310,11 @@
       0 0 22px -6px color-mix(in oklab, var(--live-c, var(--primary)) 65%, transparent);
   }
 }
+@keyframes title-into-bar {
+  to {
+    transform: scale(0.889);
+  }
+}
 @keyframes page-out {
   to {
     opacity: 0;
@@ -325,7 +331,7 @@
   /* The main canvas: the icon's powder-blue matte, grained, a little lighter where the light falls. */
   .canvas {
     position: relative;
-    background: var(--grain), linear-gradient(180deg, #f1f5fb 0%, var(--background) 22rem);
+    background: var(--background);
   }
 
   /* Soft matte surfaces (class names kept from the glass era): opaque, grained, lit from above. */
@@ -433,7 +439,7 @@
     transform: rotate(90deg);
   }
 
-  /* A sliding indicator (see useIndicator): placed by JS, glides once placed. */
+  /* A sliding indicator (see useIndicator): placed and moved by JS. */
   .indicator {
     position: absolute;
     top: 0;
@@ -444,13 +450,6 @@
   }
   .indicator[data-placed] {
     opacity: 1;
-  }
-  .indicator[data-glide] {
-    transition:
-      transform var(--dur-base) var(--ease-out-expo),
-      width var(--dur-base) var(--ease-out-expo),
-      height var(--dur-base) var(--ease-out-expo),
-      opacity var(--dur-fast) linear;
   }
 
   /* Loading placeholders: a still neutral block (Skeleton/Spinner carry loading). */
@@ -470,29 +469,12 @@
     color: var(--foreground);
   }
   .bg-brand {
-    background-image: var(--brand-gradient);
+    background: var(--primary);
   }
 
-  /* The primary button: a raised cobalt stroke like the icon's, lit on top, pressed in when held. */
+  /* The primary button is one flat accent fill; its states are in cindy-theme.css. */
   .btn-primary {
     position: relative;
-    overflow: hidden;
-    background-image: var(--grain), linear-gradient(to bottom, rgb(255 255 255 / 0.12), transparent);
-    box-shadow:
-      inset 0 1px 0 0 rgb(255 255 255 / 0.2),
-      inset 0 -1px 0 0 rgb(10 30 70 / 0.18),
-      0 1px 2px color-mix(in oklab, var(--primary) 35%, transparent),
-      0 4px 10px -6px color-mix(in oklab, var(--primary) 60%, transparent);
-  }
-  .btn-primary:hover:not(:disabled) {
-    box-shadow:
-      inset 0 1px 0 0 rgb(255 255 255 / 0.22),
-      inset 0 -1px 0 0 rgb(10 30 70 / 0.18),
-      0 2px 4px color-mix(in oklab, var(--primary) 35%, transparent),
-      0 8px 16px -8px color-mix(in oklab, var(--primary) 65%, transparent);
-  }
-  .btn-primary:active:not(:disabled) {
-    box-shadow: inset 0 2px 4px 0 rgb(10 30 70 / 0.28);
   }
 
   /* The page header: sticky, and opaque matte once content scrolls under it (see <PageHeader>). */
@@ -503,10 +485,16 @@
       border-color var(--dur-base) var(--ease-out-soft);
     border-bottom: 1px solid transparent;
   }
+  .page-header h1 {
+    transform-origin: left center;
+    animation: title-into-bar linear both;
+    animation-timeline: scroll(nearest);
+    animation-range: 0 64px;
+  }
   .page-header[data-stuck] {
     background: var(--grain), var(--background);
     border-bottom-color: var(--border);
-    box-shadow: 0 8px 20px -14px rgb(38 66 110 / 0.28);
+    box-shadow: none;
   }
   /* Compute's header: the same opaque surface, keeping the hairline. */
   .page-header.page-header-solid[data-stuck] {
@@ -537,13 +525,7 @@
     height: 1.5px;
     overflow: hidden;
     pointer-events: none;
-    background: linear-gradient(
-      90deg,
-      transparent,
-      color-mix(in oklab, var(--primary) 35%, transparent) 20%,
-      color-mix(in oklab, var(--brand-3) 35%, transparent) 80%,
-      transparent
-    );
+    background: var(--primary);
     opacity: 0.8;
   }
   .live-line::after {
@@ -562,6 +544,23 @@
   .side-tree :is([data-sidebar='menu-button'], [data-sidebar='menu-sub-button']):hover:not([data-active='true']) {
     box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 5%, transparent);
   }
+}
+
+/* Menus and dialogs grow out of the control that opened them and close back into it. Their
+   `transform-origin` is that control. */
+.unfold[data-state='open'] { animation: unfold 260ms var(--ease-out-expo); }
+.unfold[data-state='closed'] { animation: unfold 160ms var(--ease-out-soft) reverse forwards; }
+@keyframes unfold {
+  from {
+    opacity: 0;
+    scale: 0.3;
+  }
+}
+
+/* Facts that follow a choice: they come in where they stand. */
+.settle-in {
+  transition: opacity var(--dur-base) var(--ease-out-soft);
+  @starting-style { opacity: 0; }
 }
 
 /* Page and tab switches (viewTransition() in components/motion). The sidebar
@@ -583,6 +582,34 @@
   animation-duration: 320ms;
   animation-timing-function: var(--ease-out-expo);
 }
+/* What was pressed carries over: it travels and resizes, while the page around it changes. */
+::view-transition-group(*.carry) {
+  /* Over the stack, whose plates it may cross on its way. */
+  z-index: 1;
+  animation-duration: 460ms;
+  animation-timing-function: var(--ease-travel);
+}
+::view-transition-old(*.carry),
+::view-transition-new(*.carry) {
+  height: 100%;
+  width: auto;
+  animation-duration: 180ms;
+}
+/* A small bar grows into the wide one it stands for. */
+::view-transition-old(*.bar),
+::view-transition-new(*.bar) {
+  width: 100%;
+}
+/* A stack moves its own plates from page to page; the transition only leaves them alone. Without
+   plates to carry on, it comes and goes with the page. */
+.strata-view, .strata-column { view-transition-name: strata; }
+::view-transition-group(strata) { animation: none; }
+::view-transition-old(strata) { display: none; }
+::view-transition-old(strata):only-child { display: block; animation: page-out 120ms var(--ease-out-soft) both; }
+::view-transition-new(strata) { animation: page-in 320ms var(--ease-out-expo) both; }
+html[data-flight]::view-transition-new(strata) { animation: none; }
+html:active-view-transition-type(tab)::view-transition-old(strata) { display: block; animation: page-out 120ms var(--ease-out-soft) both; }
+html:active-view-transition-type(tab)::view-transition-new(strata) { animation: page-in 320ms var(--ease-out-expo) both; }
 html:active-view-transition-type(tab)::view-transition-old(page) {
   display: none;
 }
@@ -628,6 +655,29 @@ main.vt-page {
 }
 .no-scrollbar::-webkit-scrollbar {
   display: none;
+}
+
+/* The box every icon sits in: 24px, transparent, with an 18px glyph inside. Unlayered,
+   so a size utility on or around an icon cannot change it. */
+.icon {
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  padding: 3px;
+}
+
+/* Secondary actions stay out of sight until their row or section is pointed at, focused or
+   in use. Touch screens have no hover, so they always show there. */
+@media (hover: hover) {
+  .reveal-host .reveal-action {
+    opacity: 0;
+    transition: opacity var(--dur-fast) ease-out;
+  }
+  .reveal-host:is(:hover, :focus-within) .reveal-action,
+  .reveal-action:is([aria-expanded="true"], [data-state="open"]) {
+    opacity: 1;
+  }
 }
 
 :root [class*="text-xs"],

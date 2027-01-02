@@ -1,102 +1,29 @@
-// Small parts the Storage dialogs share, in the branch's dialog style
-// (projects/delete-project-dialog.tsx): a rounded-3xl glass sheet, a title
-// with its icon on a tinted tile, a labelled field, an error line, and the
-// footer's buttons.
-import { ChevronLeft, type LucideIcon, TriangleAlert } from 'lucide-react'
+// A labelled field in a dialog, with what is wrong with it or how to fill it in under it.
+import { cloneElement, isValidElement, type ReactElement, type ReactNode } from 'react'
 
-import { DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Alert, AlertTitle } from '@/components/ui/alert'
 import { Field as ShadcnField, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field'
-import { t } from '@/i18n'
-import { cn } from '@/lib/utils'
-import { cloneElement, isValidElement, type ReactElement } from 'react'
 
-export const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
-
-/** The dialog sheet: big radius, generous inset, scrolls when tall. */
-export const SHEET = 'max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] gap-5 overflow-y-auto rounded-2xl [--dialog-inset:1.5rem]'
-/** A footer button. */
-export const BTN = 'h-8 px-3.5'
-
-const TONE = {
-  brand: 'bg-primary/[0.08] text-(--icon-accent)',
-  danger: 'bg-destructive/[0.07] text-destructive',
-  warning: 'bg-warning/[0.08] text-warning',
+interface FieldProps {
+  id: string
+  label: ReactNode
+  hint?: ReactNode
+  problem?: string | null
+  children: ReactNode
 }
 
-/** The dialog's title with its icon on a tinted tile, and its description. */
-export function SheetHeader({ icon: Icon, mark, tone = 'brand', title, children }: { icon?: LucideIcon; mark?: React.ReactNode; tone?: keyof typeof TONE; title: React.ReactNode; children?: React.ReactNode }) {
-  return (
-    <DialogHeader className="gap-3 pr-8">
-      <DialogTitle className="flex items-start gap-2.5 text-base font-medium">
-        {mark ?? (Icon && (
-          <span className={cn('flex size-7 shrink-0 items-center justify-center rounded-lg', TONE[tone])}>
-            <Icon className="size-4" />
-          </span>
-        ))}
-        <span className="min-w-0 pt-0.5 [overflow-wrap:anywhere]">{title}</span>
-      </DialogTitle>
-      {children
-        ? <DialogDescription className="text-sm leading-relaxed text-pretty">{children}</DialogDescription>
-        : <DialogDescription className="sr-only">{title}</DialogDescription>}
-    </DialogHeader>
-  )
-}
-
-export function Field({ id, label, hint, problem, className, children }: { id: string; label: React.ReactNode; hint?: React.ReactNode; problem?: string | null; className?: string; children: React.ReactNode }) {
+export function Field({ id, label, hint, problem, children }: FieldProps) {
   const messageId = `${id}-message`
-  const enhanced = isValidElement(children)
+  const control = isValidElement(children)
     ? cloneElement(children as ReactElement<Record<string, unknown>>, {
         'aria-invalid': problem ? true : (children.props as Record<string, unknown>)['aria-invalid'],
-        'aria-describedby': (problem || hint) ? messageId : (children.props as Record<string, unknown>)['aria-describedby'],
+        'aria-describedby': problem || hint ? messageId : (children.props as Record<string, unknown>)['aria-describedby'],
       })
     : children
   return (
-    <ShadcnField className={cn('flex min-w-0 flex-col gap-1.5', className)} data-invalid={problem ? true : undefined}>
-      <FieldLabel htmlFor={id} className="text-sm font-medium text-foreground">
-        {label}
-      </FieldLabel>
-      {enhanced}
+    <ShadcnField className="flex min-w-0 flex-col gap-2" data-invalid={problem ? true : undefined}>
+      <FieldLabel htmlFor={id} className="text-sm font-medium text-foreground">{label}</FieldLabel>
+      {control}
       {problem ? <FieldError id={messageId} className="text-sm break-words">{problem}</FieldError> : hint ? <FieldDescription id={messageId} className="text-sm break-words text-muted-foreground">{hint}</FieldDescription> : null}
     </ShadcnField>
-  )
-}
-
-/** A refused request, beside the control that sent it. */
-export function FormError({ error, className }: { error?: string | null; className?: string }) {
-  if (!error) return null
-  return (
-    <Alert variant="destructive" className={cn('rounded-xl px-3.5 py-2.5 text-sm leading-relaxed', className)}>
-      <TriangleAlert aria-hidden="true" className="size-3.5" />
-      <AlertTitle className="text-sm leading-relaxed font-medium break-words">{error}</AlertTitle>
-    </Alert>
-  )
-}
-
-/** A quiet inset box inside a dialog: the subject, facts, a running job. */
-export const INSET = '@container/tray rounded-xl bg-muted/30 px-3.5 py-3'
-
-/** The dialog's buttons, right-aligned; `left` sits at the start. */
-export function SheetFooter({ left, children }: { left?: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <div className="flex flex-wrap items-center justify-end gap-2">
-      {left && <div className="mr-auto flex flex-wrap gap-2">{left}</div>}
-      {children}
-    </div>
-  )
-}
-
-/** "‹ New": back to the New dialog that opened this one. */
-export function BackLink({ onBack, label, disabled }: { onBack: () => void; label?: string; disabled?: boolean }) {
-  return (
-    <button
-      type="button"
-      onClick={onBack}
-      disabled={disabled}
-      className="-mt-2 -mb-1 inline-flex w-fit items-center gap-0.5 rounded-lg text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
-    >
-      <ChevronLeft aria-hidden="true" className="size-3.5" />
-      {label ?? t('New')}
-    </button>
   )
 }

@@ -13,8 +13,6 @@ const DISMISSED_KEY = 'layerfs-connect.storage.dismissed-jobs'
 
 const jobs = new Map<string, StorageJob>()
 const samples = new Map<string, Sample[]>()
-/** When this window first saw each job's steps (a move's halves apart): `<half>:<phase>` → ms. */
-const seen = new Map<string, Map<string, number>>()
 const dismissed = new Set<string>(readDismissed())
 const listeners = new Set<() => void>()
 let snapshot: { jobs: StorageJob[]; dismissed: ReadonlySet<string> } = { jobs: [], dismissed: new Set(dismissed) }
@@ -40,12 +38,6 @@ function take(j: StorageJob, at = Date.now()) {
   // a read may be older than the events: an ended job stays ended
   if (had?.ended && !j.ended) return
   jobs.set(j.id, j)
-  if (j.phase) {
-    const steps = seen.get(j.id) ?? new Map<string, number>()
-    const key = `${j.half ?? ''}:${j.phase}`
-    if (!steps.has(key)) steps.set(key, at)
-    seen.set(j.id, steps)
-  }
   if (j.ended || j.done === null) return
   const list = (samples.get(j.id) ?? []).filter((s) => at - s.at <= RATE_WINDOW_MS && s.done <= j.done!)
   // a new step (a move's second half) starts its bytes again
@@ -83,9 +75,6 @@ export function seedJobs(list: StorageJob[]) {
 
 /** A job's recent byte samples (oldest first). */
 export const samplesOf = (id: string): Sample[] => samples.get(id) ?? []
-
-/** When this window first saw a job's step (in a move's current half), if it did. */
-export const stepSeen = (j: StorageJob, phase: string): number | undefined => seen.get(j.id)?.get(`${j.half ?? ''}:${phase}`)
 
 /** Takes an ended job off its card, the header and the sidebar. */
 export function dismissJob(id: string) {

@@ -3,7 +3,7 @@ import { cn } from "cn"
 import { Dialog as SheetPrimitive } from "radix-ui"
 
 import { Button } from "@/components/ui/button"
-import { XIcon } from "lucide-react"
+import { X } from "@/components/icons"
 import { useI18n } from '@/i18n'
 
 function Sheet({ ...props }: React.ComponentProps<typeof SheetPrimitive.Root>) {
@@ -83,7 +83,7 @@ function SheetContent({
               className="absolute top-(--sheet-inset) right-(--sheet-inset) text-muted-foreground"
               size="icon-sm"
             >
-              <XIcon
+              <X
               />
               <span className="sr-only">{t('Close')}</span>
             </Button>
@@ -98,7 +98,7 @@ function SheetHeader({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="sheet-header"
-      className={cn("flex min-w-0 flex-col gap-0.5 p-(--sheet-inset)", className)}
+      className={cn("flex min-w-0 flex-col gap-1 p-(--sheet-inset)", className)}
       {...props}
     />
   )
@@ -122,7 +122,7 @@ function SheetTitle({
     <SheetPrimitive.Title
       data-slot="sheet-title"
       className={cn(
-        "font-heading min-h-7 min-w-0 pr-9 text-base leading-7 font-medium text-foreground [overflow-wrap:anywhere]",
+        "font-heading min-h-7 min-w-0 pr-9 text-lg leading-7 font-semibold text-foreground [overflow-wrap:anywhere]",
         className
       )}
       {...props}

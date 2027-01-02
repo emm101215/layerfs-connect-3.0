@@ -1,121 +1,158 @@
-import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, Check, CheckCircle2, ChevronRight, FileCode, FileMinus, FilePen, FilePlus, FileQuestion, FileText, Folder, FolderOpen, GitCompareArrows, HelpCircle, Link2, RotateCw, X } from 'lucide-react'
+// A Branch's files: the tree on the left, the open ones on the right, each as its content or as
+// what changed. The Branch, a search field and one menu sit over the tree. All of it is from one
+// saved version: the Branch may move on, what is open does not until the reader asks for more.
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { AlertTriangle, ArrowsRotate, ChevronRight, FileError, FileText, Folder4, FolderOpen, Link2, X } from '@/components/icons'
 import type { BranchInfo, FsEntry } from '@shared/host-api'
+import { Collapse } from '@/components/motion/collapse'
+import { useIndicator } from '@/components/motion/indicator'
+import { prefersReducedMotion } from '@/components/motion/reduced-motion'
+import { Segmented } from '@/components/motion/tabs'
 import { CodeView } from '@/components/projects/code-view'
-import { FileDiffSection } from '@/components/shared/commit-diff-view'
-import { Empty, LoadError, Loading } from '@/components/projects/states'
 import { SearchField } from '@/components/projects/history/parts'
-import { Badge } from '@/components/ui/badge'
-import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@/components/ui/breadcrumb'
+import { Empty, LoadError, Loading } from '@/components/projects/states'
+import { refusalOf } from '@/components/refusal'
+import { FileDiffSection } from '@/components/shared/commit-diff-view'
+import { FactsButton } from '@/components/shared/facts-button'
+import { FactLink } from '@/components/shared/lines'
+import { ReadOn } from '@/components/shared/read-on'
+import { StatusWord } from '@/components/shared/status-word'
+import { ViewMenu } from '@/components/shared/view-menu'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent } from '@/components/ui/card'
-import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Spinner } from '@/components/ui/spinner'
+import type { FileText as SavedText } from '@/data/file-text'
 import { shortId, bytes } from '@/data/format'
-import { host } from '@/host/client'
-import { useHostQuery } from '@/host/use-host'
+import { asError, eachOf } from '@/data/paged'
+import { type ChangeKind, type Changes, changesOf, type Folder, folderOf, type LastChange, lastChangeOf, newestVersion, readMore, readSmaller, type SavedVersion, savedReads, textOf, tooBig } from '@/host/saved-files'
+import { useStart } from '@/host/start'
+import { useSavedRead, useSavedReads } from '@/host/use-saved-read'
 import { useI18n } from '@/i18n'
+import { useKept } from '@/lib/use-kept'
 import { cn } from '@/lib/utils'
 import '@/components/projects/history/history.css'
-type ChangeKind = 'added' | 'removed' | 'modified' | 'clean' | 'unknown'
+type FileStatus = ChangeKind | 'clean' | 'unknown'
 type FileFilter = 'all' | 'changed' | 'folders'
-const normalizePath = (value: string) => (value.startsWith('/') ? value : `/${value}`)
+
+/** A folder is read on by itself up to this many entries, and the list of changed files up to this many. */
+const FOLDER_AT_ONCE = 2000
+const CHANGES_AT_ONCE = 5000
+/** How many files a search lists. */
+const MATCHES = 200
+/** Scans for a file's last change before it is said not to be known. */
+const SCANS = 8
+/** Pages of one thing a newer version waits for, however much of it was on screen. */
+const PAGES = 10
+/** How long a newer version waits for its marks of changed files, so that all of it shows at once. */
+const MARKS_MS = 600
+
+const enoughFolder = (folder: Folder) => folder.items.length >= FOLDER_AT_ONCE
+const enoughChanges = (changes: Changes) => changes.items.length >= CHANGES_AT_ONCE
+const enoughScans = (last: LastChange) => last.scans >= SCANS
+const started = (file: SavedText) => file.next !== 1
+/** The same, but not past so many pages. */
+const within = <List,>(enough: (list: List) => boolean) => {
+  let pages = 0
+  return (list: List) => pages++ >= PAGES || enough(list)
+}
+
+/** What the tab shows. */
+interface View {
+  /** Every folder and file is read from this version. */
+  version: SavedVersion
+  /** What changed files are compared with; null on main. */
+  base: SavedVersion | null
+  /** The Branch's newest version, as the project had it when this one was opened. */
+  head: string | null
+}
+
 const parentOf = (path: string) => {
   const at = path.lastIndexOf('/')
   return at <= 0 ? '/' : path.slice(0, at)
 }
-const STATUS_LOOK: Record<ChangeKind, { icon: typeof FilePen; label: string; cls: string }> = {
-  added: { icon: FilePlus, label: 'Added', cls: 'border-success/30 text-success' },
-  removed: { icon: FileMinus, label: 'Removed', cls: 'border-destructive/30 text-destructive' },
-  modified: { icon: FilePen, label: 'Modified', cls: 'border-warning/35 text-warning' },
-  clean: { icon: CheckCircle2, label: 'Clean', cls: 'text-muted-foreground' },
-  unknown: { icon: HelpCircle, label: 'Status unknown', cls: 'text-muted-foreground' },
-}
-function StatusBadge({ status, loading }: { status: ChangeKind | null; loading?: boolean }) {
+const STATUS: Record<FileStatus, string> = { added: 'Added', removed: 'Removed', modified: 'Modified', clean: 'Clean', unknown: 'Status unknown' }
+const FILTERS = [
+  { value: 'all', label: 'All files and folders' },
+  { value: 'changed', label: 'Changed files only' },
+  { value: 'folders', label: 'Folders only' },
+]
+const FileIcon = ({ kind }: { kind: string }) => kind === 'symlink'
+  ? <Link2 aria-hidden="true" className="shrink-0 text-muted-foreground" />
+  : <FileText aria-hidden="true" className="shrink-0 text-muted-foreground" />
+/** What happened to a file on this Branch, as one letter; nothing when it did not change. */
+function StatusMark({ status }: { status: ChangeKind | undefined }) {
   const { t } = useI18n()
   if (!status) return null
-  const look = STATUS_LOOK[status] ?? STATUS_LOOK.unknown
-  const Icon = look.icon
   return (
-    <Badge variant="outline" className={cn('font-normal', look.cls)}>
-      <Icon aria-hidden="true" />
-      {loading ? t('Reading status…') : t(look.label)}
-    </Badge>
-  )
-}
-function FileBadge({ entry }: { entry: Pick<FsEntry, 'name' | 'kind'> }) {
-  const { name } = entry
-  if (entry.kind === 'symlink') return <Link2 aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-  const [text, tone] =
-    name === 'package.json' ? ['npm', 'text-(--file-npm) bg-(--file-npm)/10']
-      : name.endsWith('-lock.json') || name.endsWith('.lock') ? ['lock', 'text-faint bg-muted']
-      : name === '.gitignore' ? ['git', 'text-(--file-git) bg-(--file-git)/10']
-      : name.endsWith('.sh') ? ['$', 'text-success bg-success/10']
-      : name.endsWith('.md') ? ['i', 'text-(--icon-accent) bg-primary/10']
-      : /\.[cm]?[tj]sx?$/.test(name) ? [/\.[cm]?tsx?$/.test(name) ? 'TS' : 'JS', 'text-(--file-script) bg-(--file-script)/10']
-      : name.endsWith('.json') ? ['{}', 'text-warning bg-warning/10']
-      : name.endsWith('.py') ? ['py', 'text-(--file-python) bg-(--file-python)/10']
-      : ['', '']
-  if (!text) return <FileText aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-  return (
-    <span aria-hidden="true" className={cn('flex h-5 min-w-5 shrink-0 items-center justify-center rounded-md px-1 font-mono text-sm leading-none font-semibold', tone)}>
-      {text}
+    <span title={t(STATUS[status])} aria-label={t(STATUS[status])} className={cn('shrink-0 font-mono text-sm', status === 'added' ? 'text-diff-add' : status === 'removed' ? 'text-diff-del' : 'text-warning')}>
+      {status === 'added' ? 'A' : status === 'removed' ? 'D' : 'M'}
     </span>
   )
 }
-function statusMark(status: ChangeKind | undefined) {
-  if (!status || status === 'clean' || status === 'unknown') return null
-  return status === 'added' ? 'A' : status === 'removed' ? 'D' : 'M'
+/** The list of changed files was refused, so the letters in the tree are not all there. It stays until they are. */
+function MarksMissing({ changes: { error, reading }, again, onMore }: { changes: Changes; again?: string; onMore: () => void }) {
+  const { t } = useI18n()
+  const { away } = useStart()
+  const open = useRef(false)
+  /** What it said last: it goes on saying it while the list is read again, and on its way out. */
+  const said = useRef({ code: '', message: '', again })
+  if (error) said.current = { ...refusalOf(error), again }
+  if (error || !reading) open.current = !!error
+  const { code, message, again: label } = said.current
+  return (
+    <Collapse open={open.current}>
+      <div role="status" className="flex flex-col items-start px-2 pb-4">
+        <StatusWord tone="warning" icon={AlertTriangle} title={`${code}: ${message}`}>{t('Marks missing')} · {code}</StatusWord>
+        <Button type="button" variant="ghost" size="sm" disabled={reading || away} onClick={onMore} className="ml-4">{reading && <Spinner data-icon="inline-start" aria-hidden="true" className="motion-reduce:animate-none" />}{label ?? t('Try again')}</Button>
+      </div>
+    </Collapse>
+  )
 }
-type Dir = FsEntry[] | 'loading' | Error
 const byKind = (a: FsEntry, b: FsEntry) =>
   Number(b.kind === 'dir') - Number(a.kind === 'dir') || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)
 interface FlatNode { path: string; kind: string; parent: string }
-function collectTreeNodes(dirs: Map<string, Dir>, open: Set<string>, onlyDirs: boolean, at = '/'): FlatNode[] {
-  const dir = dirs.get(at)
-  if (!(dir instanceof Array)) return []
+function collectTreeNodes(folders: ReadonlyMap<string, Folder>, open: ReadonlySet<string>, onlyDirs: boolean, at = '/'): FlatNode[] {
   const out: FlatNode[] = []
-  for (const n of [...dir].sort(byKind)) {
+  for (const n of [...(folders.get(at)?.items ?? [])].sort(byKind)) {
     if (onlyDirs && n.kind !== 'dir') continue
     out.push({ path: n.path, kind: n.kind, parent: at || '/' })
-    if (n.kind === 'dir' && open.has(n.path)) out.push(...collectTreeNodes(dirs, open, onlyDirs, n.path))
+    if (n.kind === 'dir' && open.has(n.path)) out.push(...collectTreeNodes(folders, open, onlyDirs, n.path))
   }
   return out
 }
 interface TreeProps {
   path: string
   depth: number
-  dirs: Map<string, Dir>
-  open: Set<string>
+  folders: ReadonlyMap<string, Folder>
+  open: ReadonlySet<string>
   selected?: string
   onlyDirs: boolean
   focusPath?: string
-  statuses: Record<string, ChangeKind>
+  statuses: ReadonlyMap<string, ChangeKind>
   buttonRefs: React.MutableRefObject<Map<string, HTMLButtonElement>>
   onFocusPath: (path: string) => void
   onToggle: (path: string) => void
   onOpenFile: (entry: FsEntry) => void
   onNodeKeyDown: (event: React.KeyboardEvent<HTMLButtonElement>, path: string) => void
-  onRetryDir: (path: string) => void
+  onReadOn: (path: string) => void
 }
 function Tree(props: TreeProps) {
   const { t } = useI18n()
-  const { path, depth, dirs, open, selected, onlyDirs } = props
-  const dir = dirs.get(path)
+  const { path, depth, folders, open, selected, onlyDirs } = props
+  const folder = folders.get(path)
   const pad = { paddingLeft: `${0.5 + depth * 0.9}rem` }
-  if (dir === undefined || dir === 'loading')
-    return <p role="status" style={pad} className="flex items-center gap-2 py-1.5 pr-3 font-sans text-sm text-muted-foreground">{t('Reading…')}</p>
-  if (dir instanceof Error)
-    return <div style={pad} className="min-w-0 py-1.5 pr-2.5"><LoadError error={dir} what={t('this folder')} onRetry={() => props.onRetryDir(path)} className="px-3 py-2.5" /></div>
-  const nodes = [...dir].sort(byKind).filter((n) => !onlyDirs || n.kind === 'dir')
-  if (nodes.length === 0)
+  if (!folder || (folder.next === 0 && !folder.error))
+    return <p role="status" style={pad} className="flex items-center gap-2 py-2 pr-3 font-sans text-sm text-muted-foreground">{t('Reading…')}</p>
+  if (folder.next === 0 && folder.error)
+    return <div style={pad} className="min-w-0 py-2 pr-3"><LoadError error={folder.error} what={t('this folder')} onRetry={() => props.onReadOn(path)} className="px-3 py-3" /></div>
+  const nodes = [...folder.items].sort(byKind).filter((n) => !onlyDirs || n.kind === 'dir')
+  if (nodes.length === 0 && folder.next === null)
     return <p style={pad} className="py-1 pr-2 font-sans text-sm text-muted-foreground italic">{onlyDirs ? t('No subfolders') : t('Empty folder')}</p>
   return (
     <ul role={depth === 0 ? 'tree' : 'group'} aria-label={depth === 0 ? t('Files') : undefined}>
       {nodes.map((n) => {
         const expanded = open.has(n.path)
         const on = n.path === selected
-        const change = props.statuses[n.path]
-        const mark = statusMark(change)
         const focusable = props.focusPath === n.path
         return (
           <li key={n.path} role="treeitem" aria-expanded={n.kind === 'dir' ? expanded : undefined} aria-selected={on}>
@@ -133,266 +170,234 @@ function Tree(props: TreeProps) {
               title={n.kind === 'dir' ? n.path : `${n.path} · ${bytes(n.size)}`}
               style={{ paddingLeft: `${0.5 + depth * 0.9}rem` }}
               className={cn(
-                'flex h-8 w-full min-w-0 items-center gap-1.5 rounded-lg pr-2.5 text-left font-sans text-sm outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
-                on ? 'bg-accent font-medium text-accent-foreground' : 'hover:bg-muted/70',
+                'flex h-8 w-full min-w-0 items-center gap-2 rounded-lg pr-3 text-left font-sans text-sm outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
+                on ? 'bg-accent font-medium text-accent-foreground' : 'hover:bg-surface-soft',
               )}
             >
               {n.kind === 'dir' ? (
                 <>
-                  <ChevronRight aria-hidden="true" className={cn('size-3.5 shrink-0 text-muted-foreground transition-transform duration-150', expanded && 'rotate-90')} />
-                  {expanded ? <FolderOpen aria-hidden="true" className="size-4 shrink-0 text-primary/80" /> : <Folder aria-hidden="true" className="size-4 shrink-0 text-primary/80" />}
+                  <ChevronRight aria-hidden="true" className={cn('shrink-0 text-muted-foreground transition-transform duration-150', expanded && 'rotate-90')} />
+                  {expanded ? <FolderOpen aria-hidden="true" className="shrink-0 text-muted-foreground" /> : <Folder4 aria-hidden="true" className="shrink-0 text-muted-foreground" />}
                 </>
               ) : (
                 <>
-                  <span aria-hidden="true" className="w-3.5 shrink-0" />
-                  <FileBadge entry={n} />
+                  <span aria-hidden="true" className="w-6 shrink-0" />
+                  <FileIcon kind={n.kind} />
                 </>
               )}
               <span className="min-w-0 flex-1 truncate">{n.name}</span>
-              {mark && (
-                <span
-                  className={cn('shrink-0 font-mono text-sm font-semibold', mark === 'A' ? 'text-success' : mark === 'D' ? 'text-destructive' : 'text-warning')}
-                  title={t(STATUS_LOOK[change!].label)}
-                  aria-label={t(STATUS_LOOK[change!].label)}
-                >
-                  {mark}
-                </span>
-              )}
-              {on && <Check aria-hidden="true" className="size-3.5 shrink-0 text-primary" />}
+              <StatusMark status={props.statuses.get(n.path)} />
             </button>
             {n.kind === 'dir' && expanded && <Tree {...props} path={n.path} depth={depth + 1} />}
           </li>
         )
       })}
+      {folder.next !== null && (
+        <li role="none" style={{ paddingLeft: `${2 + depth * 0.9}rem` }}>
+          <ReadOn list={folder} onMore={() => props.onReadOn(path)}><span className="shrink-0 tabular-nums">{t('{n} read so far', { n: folder.items.length })}</span></ReadOn>
+        </li>
+      )}
     </ul>
   )
 }
-function FileBody({ project, branch, head, baseCommit, baseBranchName, path, tick, status, statusLoading, onOpenCommit }: {
+interface FileBodyProps {
   project: string
-  branch: string
-  head: string | null | undefined
-  baseCommit?: string | null
-  baseBranchName: string
+  view: View
   path: string
-  tick: number
-  status: ChangeKind | null
-  statusLoading: boolean
+  status: FileStatus | null
   onOpenCommit?: (branch: string, commitId: string) => void
-}) {
+  children: React.ReactNode
+}
+
+/** One open file; `children` are the open files' tabs, at the start of its bar. */
+function FileBody({ project, view: { version, base }, path, status, onOpenCommit, children }: FileBodyProps) {
   const { t } = useI18n()
-  const q = useHostQuery(() => host.file(project, branch, path), [project, branch, path, tick])
-  const data = q.data?.path === path ? q.data : undefined
+  // A file that was removed is only on the side it was removed from.
+  const removed = status === 'removed' && base
+  const source = removed || version
+  const resource = textOf(project, source, path)
+  const file = useSavedRead(resource, started)
   const [view, setView] = useState<'content' | 'diff'>('content')
-  const nonText = data?.text === null
-  const effView = nonText ? 'content' : view
-  const [rev, setRev] = useState<{ commitId: string | null; comparedTo: string | null; comparedToBranch: string | null; failed: boolean }>({ commitId: null, comparedTo: null, comparedToBranch: null, failed: false })
-  useEffect(() => {
-    let cancelled = false
-    setRev({ commitId: null, comparedTo: null, comparedToBranch: null, failed: false })
-    host.fileQuery(project, { kind: 'revisions', branch, path, size: 1, ...(head ? { pin: head } : {}) }).then(
-      (res) => {
-        if (cancelled) return
-        const list = Array.isArray(res) ? res : Array.isArray(res?.items) ? (res.items as Record<string, unknown>[]) : []
-        const first = (list[0] ?? null) as Record<string, unknown> | null
-        const id = (first?.id ?? first?.commit_id ?? (first?.commit as { id?: string } | undefined)?.id ?? (first?.ref as { id?: string } | undefined)?.id) as string | undefined
-        const rawCt = first?.compared_to
-        const ctObj = rawCt && typeof rawCt === 'object' ? (rawCt as { id?: unknown; branch?: unknown }) : null
-        const comparedTo = typeof rawCt === 'string' && rawCt ? rawCt : ctObj && typeof ctObj.id === 'string' && ctObj.id ? ctObj.id : null
-        const comparedToBranch = ctObj && typeof ctObj.branch === 'string' && ctObj.branch ? ctObj.branch : null
-        setRev({ commitId: typeof id === 'string' && id ? id : null, comparedTo, comparedToBranch, failed: false })
-      },
-      () => { if (!cancelled) setRev({ commitId: null, comparedTo: null, comparedToBranch: null, failed: true }) },
-    )
-    return () => { cancelled = true }
-  }, [project, branch, path, head, tick])
-  const diffLeft = baseCommit ?? rev.comparedTo
-  const segments = path.split('/').filter(Boolean)
+  const unshown = file?.stopped?.line === 1 ? file.stopped : null
+  const effView = unshown ? 'content' : view
+  const change = removed ? null : lastChangeOf(project, version, path)
+  const last = useSavedRead(change, enoughScans)
+  const readOn = () => readMore(resource)
+  const link = (branch: string, id: string) => (onOpenCommit ? <FactLink mono title={id} onClick={() => onOpenCommit(branch, id)}>{shortId(id)}</FactLink> : <code title={id}>{shortId(id)}</code>)
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b px-3.5 py-2.5 font-sans text-sm">
-        <Breadcrumb className="min-w-0 max-w-full">
-          <BreadcrumbList className="min-w-0 flex-wrap gap-1 text-sm">
-            <BreadcrumbItem>
-              <BreadcrumbPage className="font-mono text-sm text-muted-foreground">/</BreadcrumbPage>
-            </BreadcrumbItem>
-            {segments.map((part, i) => {
-              const full = '/' + segments.slice(0, i + 1).join('/')
-              const last = i === segments.length - 1
-              return (
-                <Fragment key={full}>
-                  <BreadcrumbSeparator />
-                  <BreadcrumbItem className="min-w-0">
-                    {last ? <BreadcrumbPage className="max-w-48 truncate font-mono text-sm font-medium text-foreground">{part}</BreadcrumbPage> : <span className="font-mono text-sm text-muted-foreground">{part}</span>}
-                  </BreadcrumbItem>
-                </Fragment>
-              )
-            })}
-          </BreadcrumbList>
-        </Breadcrumb>
-        <StatusBadge status={status} loading={statusLoading} />
-        <div className="ml-auto flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground">
-          {head && (
-            <span className="inline-flex items-center gap-1">
-              {t('Head')}
-              <button type="button" disabled={!onOpenCommit} onClick={() => onOpenCommit?.(branch, head)} className="rounded font-mono text-sm text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:text-muted-foreground disabled:no-underline" title={head}>
-                {shortId(head)}
-              </button>
-            </span>
-          )}
-          <span className="inline-flex items-center gap-1">
-            {t('Last change')}
-            {rev.commitId ? (
-              <button type="button" disabled={!onOpenCommit} onClick={() => onOpenCommit?.(branch, rev.commitId!)} className="rounded font-mono text-sm text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:text-muted-foreground disabled:no-underline" title={rev.commitId}>
-                {shortId(rev.commitId)}
-              </button>
-            ) : <span className="font-sans text-muted-foreground">{rev.failed ? t('Unknown') : '—'}</span>}
-          </span>
-          {data && <span className="tabular-nums">{data.text !== null ? `${data.text.split('\n').length - (data.text.endsWith('\n') ? 1 : 0)} lines · ` : ''}{bytes(data.size)}</span>}
-          <div role="group" aria-label={t('File view')} className="inline-flex items-center gap-1 rounded-full bg-muted p-1">
-            <Button type="button" size="sm" variant="ghost" aria-pressed={effView === 'content'} onClick={() => setView('content')} className={cn('px-2.5', effView === 'content' ? 'bg-card text-foreground shadow-xs hover:bg-card' : 'text-muted-foreground hover:text-foreground')}>
-              <FileCode data-icon="inline-start" />{t('Content')}
-            </Button>
-            <Button type="button" size="sm" variant="ghost" aria-pressed={effView === 'diff'} disabled={nonText} onClick={() => setView('diff')} className={cn('px-2.5', effView === 'diff' ? 'bg-card text-foreground shadow-xs hover:bg-card' : 'text-muted-foreground hover:text-foreground')}>
-              <GitCompareArrows data-icon="inline-start" />{t('Diff')}
-            </Button>
-          </div>
-        </div>
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4">
+      <div className="flex min-w-0 items-center gap-4">
+        {children}
+        <FactsButton
+          label={t('File facts')}
+          facts={[
+            { label: t('Path'), value: <code>{path}</code> },
+            ...(last ? [{ label: t('Last change'), value: last.id ? link(version.branch, last.id) : last.next === null ? '—' : t(last.reading ? 'Reading…' : 'Unknown') }] : []),
+            { label: t('Saved version'), value: link(source.branch, source.id) },
+            ...(status ? [{ label: t('Status'), value: t(STATUS[status]) }] : []),
+            ...(file && started(file) ? [{ label: t('Size'), value: bytes(file.size) }] : []),
+          ]}
+        />
+        <Segmented
+          aria-label={t('File view')}
+          value={effView}
+          onChange={setView}
+          options={[{ value: 'content', label: t('Content') }, { value: 'diff', label: t('Diff'), disabled: !!unshown }]}
+        />
       </div>
       <div className="min-h-0 flex-1 overflow-hidden">
         {effView === 'diff' ? (
-          <div className="h-full overflow-y-auto p-3">
-            <FileDiffSection project={project} branch={branch} path={path} head={head} left={diffLeft} leftBranch={baseCommit ? baseBranchName : (rev.comparedToBranch ?? branch)} compact />
+          <div className="h-full overflow-y-auto">
+            {!change || !last || last.next === null
+              ? <FileDiffSection project={project} path={path} from={removed || last?.before || null} to={version} />
+              : last.error ? <LoadError error={last.error} what={t('File diff')} onRetry={() => readMore(change, enoughScans)} />
+                : enoughScans(last) ? <ReadOn list={last} onMore={() => readMore(change)}><span>{t('LayerFS has not found this file’s last change yet.')}</span></ReadOn>
+                  : <Loading label={t('Reading…')} />}
           </div>
-        ) : !data ? (
-          q.error ? <LoadError error={q.error} what={path} onRetry={q.reload} className="m-4" /> : <Loading label={t('Reading the file')} />
-        ) : data.text !== null ? (
-          <div key={path} className="h-full min-h-0"><CodeView path={path} text={data.text} /></div>
+        ) : !file || !started(file) ? (
+          file?.error ? <LoadError error={file.error} what={path} onRetry={readOn} /> : <Loading label={t('Reading the file')} />
+        ) : unshown ? (
+          <Empty icon={FileError} title={unshown.binary ? t('A binary file') : t('Too large to show')} />
         ) : (
-          <Empty icon={FileQuestion} title={data.binary ? t('A binary file') : t('Too large to show')} className="m-0 flex-1 justify-center rounded-none bg-transparent ring-0">
-            {data.binary ? t('{size}; only text files open here.', { size: bytes(data.size) }) : t('{size}; files over 1 MiB open only their size.', { size: bytes(data.size) })}
-          </Empty>
+          <div className="flex h-full min-h-0 flex-col gap-2">
+            {removed && <p className="shrink-0 text-sm text-muted-foreground">{t('{branch} no longer has this file. This is how {base} has it.', { branch: version.branch, base: removed.branch })}</p>}
+            <div className="min-h-0 flex-1"><CodeView key={path} path={path} text={file.text} onNearEnd={() => { if (file.next !== null && !file.reading && !file.error) readOn() }} /></div>
+            <TextEnd file={file} onMore={readOn} />
+          </div>
         )}
       </div>
     </div>
   )
 }
+
+/** What is not in the text above: lines that were cut, and everything still to be read. It keeps its room, so the text never moves. */
+function TextEnd({ file, onMore }: { file: SavedText; onMore: () => void }) {
+  const { t } = useI18n()
+  const { cut, stopped } = file
+  const missing = [
+    cut.length > 0 && t(cut.length === 1 ? 'Line {lines} is too long: only its beginning is here' : 'Lines {lines} are too long: only their beginnings are here', { lines: cut.length > 5 ? `${cut.slice(0, 5).join(', ')}…` : cut.join(', ') }),
+    stopped && t(stopped.binary ? 'From line {n} on this is not text' : 'From line {n} on LayerFS does not show it', { n: stopped.line }),
+  ].filter((words): words is string => !!words)
+  return (
+    <div className="flex h-8 shrink-0 items-center gap-6 text-sm">
+      {missing.length > 0 && <StatusWord tone="warning" icon={AlertTriangle} title={missing.join(' · ')}>{missing.join(' · ')}</StatusWord>}
+      <ReadOn list={file} onMore={onMore}><span className="truncate tabular-nums">{t('Read to line {n}. The whole file is {size}.', { n: (file.next ?? 1) - 1, size: bytes(file.size) })}</span></ReadOn>
+    </div>
+  )
+}
+
 interface FilesTabProps {
   project: string
   branches: BranchInfo[]
-  tick?: number
+  /** The Store refuses to be read, and the page says why: the first look at the files waits until it does not. */
+  closed?: boolean
+  /** Goes up when the reader asks for what is newest. */
+  asks?: number
   initialBranch?: string
   branch?: string
   onBranchChange?: (branch: string) => void
-  baseCommit?: string | null
   onOpenCommit?: (branch: string, commitId: string) => void
 }
-export function FilesTab({ project, branches, tick = 0, initialBranch, branch: controlledBranch, onBranchChange, baseCommit, onOpenCommit }: FilesTabProps) {
+/** Mounted with its Branch as its key: each Branch keeps its own version, folders and open files. */
+export function FilesTab({ project, branches, closed = false, asks = 0, initialBranch, branch: controlledBranch, onBranchChange, onOpenCommit }: FilesTabProps) {
   const { t } = useI18n()
   const [ownRef, setOwnRef] = useState(() => (initialBranch ? initialBranch : 'main'))
   const ref = controlledBranch ?? ownRef
   const setBranch = (next: string) => { setOwnRef(next); onBranchChange?.(next) }
-  const [dirs, setDirs] = useState<Map<string, Dir>>(new Map())
-  const [open, setOpen] = useState<Set<string>>(new Set())
-  const [tabs, setTabs] = useState<string[]>([])
-  const [active, setActive] = useState<string | undefined>()
-  const [backStack, setBackStack] = useState<string[]>([])
+  const place = `files:${project}:${ref}`
+  const [view, setView] = useKept<View | null>(`${place}:view`, null)
+  const [open, setOpen] = useKept<ReadonlySet<string>>(`${place}:folders`, () => new Set())
+  const [tabs, setTabs] = useKept<string[]>(`${place}:open`, [])
+  const [active, setActive] = useKept<string | undefined>(`${place}:shown`, undefined)
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<FileFilter>('all')
-  const [localTick, setLocalTick] = useState(0)
   const [focusPath, setFocusPath] = useState<string | undefined>()
-  const [statuses, setStatuses] = useState<Record<string, ChangeKind>>({})
-  const [changedFiles, setChangedFiles] = useState<{ path: string; kind: ChangeKind }[]>([])
-  const [statusError, setStatusError] = useState<Error | null>(null)
-  const [statusLoading, setStatusLoading] = useState(false)
-  const openRef = useRef(open)
-  openRef.current = open
+  const [opening, setOpening] = useState(false)
+  const [refused, setRefused] = useState<Error | null>(null)
   const buttonRefs = useRef<Map<string, HTMLButtonElement>>(new Map())
-  const openTabRefs = useRef<Map<string, HTMLButtonElement>>(new Map())
-  const load = useCallback((path: string, keep = false) => {
-    if (!keep) setDirs((all) => new Map(all).set(path, 'loading'))
-    host.list(project, ref, path).then(
-      (entries) => setDirs((all) => new Map(all).set(path, entries)),
-      (e: unknown) => setDirs((all) => new Map(all).set(path, e instanceof Error ? e : new Error(String(e)))),
-    )
-  }, [project, ref])
-  useEffect(() => {
-    setDirs(new Map())
-    setActive(undefined)
-    setTabs([])
-    setBackStack([])
-    for (const path of ['/', ...openRef.current]) load(path)
-  }, [load])
-  const firstTick = useRef(tick)
-  useEffect(() => {
-    if (tick === firstTick.current) return
-    firstTick.current = tick
-    for (const path of ['/', ...openRef.current]) load(path, true)
-  }, [tick, load])
+
   const branch = branches.find((b) => b.name === ref)
-  const baseBranchName = ref === 'main' ? 'main' : branch?.parent && branches.some((b) => b.name === branch.parent) ? branch.parent : 'main'
-  const leftPin = baseCommit ?? (ref !== 'main' ? branches.find((b) => b.name === baseBranchName)?.head ?? undefined : undefined)
-  const headPin = branch?.head ?? undefined
-  const compared = !!(leftPin && headPin)
-  useEffect(() => {
-    let cancelled = false
-    setStatusLoading(true)
-    setStatusError(null)
-    if (!leftPin || !headPin) {
-      setStatuses({})
-      setChangedFiles([])
-      setStatusError(null)
-      setStatusLoading(false)
-      return () => { cancelled = true }
+  const head = branch?.head ?? null
+  const parent = ref === 'main' ? undefined : branches.find((b) => b.name === (branch?.parent ?? 'main')) ?? branches.find((b) => b.name === 'main')
+  const base: SavedVersion | null = parent?.head ? { branch: parent.name, id: parent.head } : null
+  const now = useRef({ view, open, active, head, base })
+  now.current = { view, open, active, head, base }
+
+  const turns = useRef(0)
+  const looked = useRef(false)
+  const openNewest = useCallback(async () => {
+    const turn = ++turns.current
+    looked.current = true
+    setOpening(true)
+    setRefused(null)
+    try {
+      const { head, base } = now.current
+      const next: View = { version: await newestVersion(project, ref), base, head }
+      // As much as is on screen is read from the new version first: then all of it changes at once.
+      const { view: old, open, active } = now.current
+      const shownOf = (path: string) => (old ? savedReads.get(folderOf(project, old.version, path)).items.length : 0)
+      await eachOf(['/', ...open], (path) => savedReads.until(folderOf(project, next.version, path), within((folder) => folder.next !== 0 && folder.items.length >= shownOf(path))))
+      if (active) {
+        const shown = old ? savedReads.get(textOf(project, old.version, active)).next ?? Infinity : 1
+        await savedReads.until(textOf(project, next.version, active), within((file) => started(file) && file.next! >= shown))
+      }
+      if (next.base) await Promise.race([savedReads.until(changesOf(project, next.base, next.version), enoughChanges), new Promise((done) => setTimeout(done, MARKS_MS))])
+      if (turn === turns.current) setView(next)
+    } catch (reason) {
+      if (turn === turns.current) setRefused(asError(reason))
+    } finally {
+      if (turn === turns.current) setOpening(false)
     }
-    host.fileQuery(project, { kind: 'branch-diff', branch: ref, rightBranch: baseBranchName, path: '/', left: leftPin, pin: headPin, size: 1000 }).then(
-      (res) => {
-        if (cancelled) return
-        const rawList = Array.isArray(res) ? res : Array.isArray(res?.items) ? (res.items as Record<string, unknown>[]) : []
-        const nextStatus: Record<string, ChangeKind> = {}
-        const changed: { path: string; kind: ChangeKind }[] = []
-        for (const item of rawList) {
-          const rawPath = item.path ?? item.file ?? item.name
-          if (typeof rawPath !== 'string' || !rawPath) continue
-          const p = normalizePath(rawPath)
-          const rawKind = String(item.kind ?? item.status ?? item.type ?? 'modified').toLowerCase()
-          const kind: ChangeKind = ['a', 'add', 'added'].includes(rawKind) ? 'added' : ['d', 'delete', 'deleted', 'remove', 'removed'].includes(rawKind) ? 'removed' : 'modified'
-          nextStatus[p] = kind
-          changed.push({ path: p, kind })
-        }
-        setStatuses(nextStatus)
-        setChangedFiles(changed)
-        setStatusLoading(false)
-      },
-      (err: unknown) => {
-        if (cancelled) return
-        setStatuses({})
-        setChangedFiles([])
-        setStatusError(err instanceof Error ? err : new Error(String(err)))
-        setStatusLoading(false)
-      },
-    )
-    return () => { cancelled = true }
-  }, [project, ref, baseBranchName, leftPin, headPin, tick, localTick])
-  const root = dirs.get('/')
+  }, [project, ref, setView])
+  useEffect(() => {
+    if (!closed && !looked.current && !now.current.view) void openNewest()
+  }, [openNewest, closed])
+  useEffect(() => () => { turns.current++; looked.current = false }, [openNewest])
+  const asked = useRef(asks)
+  useEffect(() => {
+    if (asks === asked.current) return
+    asked.current = asks
+    void openNewest()
+  }, [asks, openNewest])
+
+  const paths = useMemo(() => ['/', ...open], [open])
+  const lists = useSavedReads(useMemo(() => (view ? paths.map((path) => folderOf(project, view.version, path)) : []), [project, view, paths]), enoughFolder)
+  const folders = useMemo(() => new Map(lists.map((folder, i) => [paths[i], folder])), [lists, paths])
+  const comparison = view?.base ? changesOf(project, view.base, view.version) : null
+  const changes = useSavedRead(comparison, enoughChanges)
+  const statuses = useMemo(() => new Map(changes?.items.map((file) => [file.path, file.kind])), [changes])
+  // Asked to go on, after a failure too, both go as far as they would have by themselves. Nothing
+  // here is asked for again until then: a refusal stays, with what was read before it.
+  const readFolderOn = (path: string) => {
+    if (!view) return
+    const had = folders.get(path)?.items.length ?? 0
+    readMore(folderOf(project, view.version, path), (folder) => folder.items.length > had && enoughFolder(folder))
+  }
+  const readChangesOn = () => {
+    if (!comparison || !changes) return
+    const had = changes.items.length
+    const read = tooBig(changes) ? readSmaller : readMore
+    read(comparison, (list: Changes) => list.items.length > had && enoughChanges(list))
+  }
+  const changesAgain = changes && tooBig(changes) ? t('Read in smaller pages') : undefined
+
+  const root = folders.get('/')
   const greeted = useRef(false)
   useEffect(() => {
-    if (greeted.current || !(root instanceof Array)) return
+    if (greeted.current || !root) return
+    const readme = root.items.find((e) => e.kind === 'file' && /^readme(\.md|\.txt)?$/i.test(e.name))
+    // It may be on a page that is still to come.
+    if (!readme && root.next !== null && !root.error) return
     greeted.current = true
-    const readme = root.find((e) => e.kind === 'file' && /^readme(\.md|\.txt)?$/i.test(e.name))
     if (readme && tabs.length === 0) openFile(readme)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [root])
-  const toggleDir = (path: string) => {
+  const toggleDir = (path: string) => setOpen((open) => {
     const next = new Set(open)
-    if (next.has(path)) next.delete(path)
-    else {
-      next.add(path)
-      if (!(dirs.get(path) instanceof Array)) load(path)
-    }
-    setOpen(next)
-  }
-  const openFile = (entry: FsEntry) => {
-    if (active && active !== entry.path) setBackStack((stack) => [...stack, active].slice(-50))
+    if (!next.delete(path)) next.add(path)
+    return next
+  })
+  const openFile = (entry: Pick<FsEntry, 'path'>) => {
     setTabs((all) => (all.includes(entry.path) ? all : [...all, entry.path]))
     setActive(entry.path)
   }
@@ -401,34 +406,14 @@ export function FilesTab({ project, branches, tick = 0, initialBranch, branch: c
     setTabs(next)
     if (active === path) setActive(next[next.length - 1])
   }
-  const goBack = () => {
-    const prev = backStack[backStack.length - 1]
-    if (prev) {
-      setBackStack((stack) => stack.slice(0, -1))
-      setTabs((all) => (all.includes(prev) ? all : [...all, prev]))
-      setActive(prev)
-    } else if (active) closeFile(active)
-  }
-  const openFolderFromBreadcrumb = (folderPath: string) => {
-    const parts = folderPath.split('/').filter(Boolean)
-    let acc = ''
-    const nextOpen = new Set(open)
-    for (const part of parts) {
-      acc += `/${part}`
-      nextOpen.add(acc)
-      if (!(dirs.get(acc) instanceof Array)) load(acc)
-    }
-    setOpen(nextOpen)
-    setFilter('all')
-  }
   const q = query.trim().toLowerCase()
-  const loaded = [...dirs.values()].flatMap((d) => (d instanceof Array ? d : []))
   const onlyDirs = filter === 'folders' && !q
-  const matches = q ? loaded.filter((n) => n.kind !== 'dir' && n.path.toLowerCase().includes(q)).slice(0, 200) : []
-  const changedEntries: FsEntry[] = changedFiles.filter((c) => !q || c.path.toLowerCase().includes(q)).map((c) => ({ name: c.path.split('/').pop() ?? c.path, path: c.path, kind: 'file', size: null }))
+  const found = q ? [...folders.values()].flatMap((folder) => folder.items).filter((n) => n.kind !== 'dir' && n.path.toLowerCase().includes(q)) : []
+  const matches = found.slice(0, MATCHES)
+  const changedEntries: FsEntry[] = (changes?.items ?? []).filter((c) => !q || c.path.toLowerCase().includes(q)).map((c) => ({ name: c.path.split('/').pop() ?? c.path, path: c.path, kind: 'file', size: null }))
   const activeNodes: FlatNode[] = q || filter === 'changed'
     ? (q ? matches : changedEntries).map((n) => ({ path: n.path, kind: n.kind, parent: parentOf(n.path) }))
-    : collectTreeNodes(dirs, open, onlyDirs)
+    : collectTreeNodes(folders, open, onlyDirs)
   const effectiveFocus = focusPath && activeNodes.some((n) => n.path === focusPath) ? focusPath : activeNodes[0]?.path
   const focusAt = (path: string) => {
     if (!path) return
@@ -470,17 +455,13 @@ export function FilesTab({ project, branches, tick = 0, initialBranch, branch: c
       }
     }
   }
-  const statusOfPath = (path: string): ChangeKind | null => {
-    if (!compared) return null
-    const hit = changedFiles.find((c) => c.path === path)
-    if (hit) return hit.kind
-    return statusError ? null : 'clean'
-  }
-  const renderFlatList = (list: FsEntry[], label: string, statusFor?: (p: string) => ChangeKind | null) => (
-    <ul role="tree" aria-label={label} className="flex flex-col gap-0.5 py-1">
+  /** A file not among the changed ones is the same only once all of them are known. */
+  const statusOfPath = (path: string): FileStatus | null =>
+    !changes ? null : statuses.get(path) ?? (changes.next === null && changes.leftOut === null ? 'clean' : 'unknown')
+  const renderFlatList = (list: readonly FsEntry[], label: string) => (
+    <ul role="tree" aria-label={label} className="flex flex-col gap-1 py-1">
       {list.map((n) => {
         const on = n.path === active
-        const st = statusFor?.(n.path)
         return (
           <li key={n.path} role="treeitem" aria-selected={on}>
             <button
@@ -494,185 +475,148 @@ export function FilesTab({ project, branches, tick = 0, initialBranch, branch: c
               onKeyDown={(e) => onNodeKeyDown(e, n.path)}
               onClick={() => openFile(n)}
               title={n.path}
-              className={cn('flex h-8 w-full min-w-0 items-center gap-2 rounded-lg px-2 text-left font-sans text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset', on ? 'bg-accent text-accent-foreground' : 'hover:bg-muted/70')}
+              className={cn('flex h-8 w-full min-w-0 items-center gap-2 rounded-lg px-2 text-left font-sans text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset', on ? 'bg-accent text-accent-foreground' : 'hover:bg-surface-soft')}
             >
-              <FileBadge entry={n} />
-              <span className="min-w-0 flex-1 truncate font-mono text-sm">{n.path}</span>
-              {st && st !== 'clean' && st !== 'unknown' && <span className="shrink-0 font-sans text-sm text-muted-foreground">{t(STATUS_LOOK[st].label)}</span>}
-              {on && <Check aria-hidden="true" className="size-3.5 shrink-0 text-primary" />}
+              <FileIcon kind={n.kind} />
+              <span className="min-w-0 flex-1 truncate">{n.path.replace(/^\//, '')}</span>
+              <StatusMark status={statuses.get(n.path)} />
             </button>
           </li>
         )
       })}
     </ul>
   )
-  const others = branches.filter((b) => b.name !== 'main')
-  const branchMissing = !branches.some((b) => b.name === ref)
+  const names = [...branches.map((b) => b.name), ...(branches.some((b) => b.name === ref) ? [] : [ref])]
+  // Something was saved since: the project's account of the Branch moved on from both the version shown and what it said then.
+  const newer = !!view && !!head && head !== view.version.id && head !== view.head
+  const note = 'px-3 py-2 font-sans text-sm text-muted-foreground'
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
-      <Card size="sm" className="shrink-0 py-0">
-        <CardContent className="flex min-w-0 flex-wrap items-center gap-2.5 p-2.5 font-sans text-sm">
-        <Button type="button" variant="outline" size="sm" disabled={!active && backStack.length === 0} onClick={goBack} aria-label={t('Back to previous file')}>
-          <ArrowLeft data-icon="inline-start" />{t('Back')}
-        </Button>
-        <Breadcrumb className="min-w-0 flex-1">
-          <BreadcrumbList className="min-w-0 flex-wrap gap-1 text-sm">
-            <BreadcrumbItem>
-              <BreadcrumbLink asChild>
-                <button type="button" onClick={() => { setFilter('all'); setQuery(''); focusAt(activeNodes[0]?.path ?? '') }} className="rounded px-1 font-mono text-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
-                  {t('Root')}
-                </button>
-              </BreadcrumbLink>
-            </BreadcrumbItem>
-            {active && active.split('/').filter(Boolean).map((part, i, all) => {
-              const folderPath = '/' + active.split('/').filter(Boolean).slice(0, i + 1).join('/')
-              const isLast = i === all.length - 1
-              return (
-                <Fragment key={folderPath}>
-                  <BreadcrumbSeparator />
-                  <BreadcrumbItem className="min-w-0">
-                    {isLast ? (
-                      <BreadcrumbPage className="max-w-40 truncate font-mono text-sm">{part}</BreadcrumbPage>
-                    ) : (
-                      <BreadcrumbLink asChild>
-                        <button type="button" onClick={() => openFolderFromBreadcrumb(folderPath)} className="max-w-32 truncate rounded font-mono text-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                          {part}
-                        </button>
-                      </BreadcrumbLink>
-                    )}
-                  </BreadcrumbItem>
-                </Fragment>
-              )
-            })}
-          </BreadcrumbList>
-        </Breadcrumb>
-        <span className="text-muted-foreground">
-          {t('Branch status')}: {!compared ? '—' : statusLoading ? t('reading…') : statusError ? <span title={statusError.message}>{t('Unknown')}</span> : t('{n} changed', { n: changedFiles.length })}
-        </span>
-        <Button type="button" variant="ghost" size="sm" aria-label={t('Refresh files and status')} onClick={() => { for (const path of ['/', ...openRef.current]) load(path, true); setLocalTick((n) => n + 1) }}>
-          <RotateCw data-icon="inline-start" />{t('Refresh')}
-        </Button>
-        </CardContent>
-      </Card>
-      <div className="hist-frame grid h-0 min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)_minmax(0,1fr)] overflow-hidden rounded-2xl sm:grid-cols-[13rem_minmax(0,1fr)] sm:grid-rows-[minmax(0,1fr)] lg:grid-cols-[15rem_minmax(0,1fr)]">
-        <aside aria-label={t('Files')} className="hist-side flex min-h-0 flex-col border-b sm:border-r sm:border-b-0">
-          <div className="flex flex-col gap-2 border-b p-2.5">
-            <div className="flex min-w-0 items-center justify-between gap-2 text-sm text-foreground">
-              <span className="font-medium">{t('Branch')}</span>
-              {branch?.head && <code className="font-mono text-sm text-muted-foreground" title={branch.head}>{shortId(branch.head)}</code>}
-            </div>
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className="grid h-0 min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)_minmax(0,1fr)] gap-8 overflow-hidden sm:grid-cols-[14rem_minmax(0,1fr)] sm:grid-rows-[minmax(0,1fr)] lg:grid-cols-[16rem_minmax(0,1fr)] lg:gap-12">
+        <aside aria-label={t('Files')} className="flex min-h-0 flex-col gap-4 p-1 -m-1">
+          <div className="flex min-w-0 items-center gap-1">
             <Select value={ref} onValueChange={setBranch}>
-              <SelectTrigger aria-label={t('Branch')} title={branch?.head ?? undefined} className="w-full font-mono text-sm">
-                <SelectValue>{ref}</SelectValue>
-              </SelectTrigger>
+              <SelectTrigger aria-label={t('Branch')} className="min-w-0 rounded-full border-0 bg-muted pl-4 font-medium"><SelectValue /></SelectTrigger>
               <SelectContent>
-                <SelectGroup>
-                  <SelectLabel>{t('Published')}</SelectLabel>
-                  <SelectItem value="main">
-                    <span className="font-medium">{t('main')}</span>
-                    <span className="font-mono text-sm text-muted-foreground">{shortId(branches.find((b) => b.name === 'main')?.head)}</span>
-                  </SelectItem>
-                  {branchMissing && <SelectItem value={ref}>{ref}</SelectItem>}
-                </SelectGroup>
-                {others.length > 0 && (
-                  <SelectGroup>
-                    <SelectLabel>{t('Branches')}</SelectLabel>
-                    {others.map((b) => (
-                      <SelectItem key={b.name} value={b.name}>
-                        <span className={cn('font-medium', b.state === 'merged' && 'text-muted-foreground')}>{b.name}</span>
-                        <span className="font-mono text-sm text-muted-foreground">
-                          {shortId(b.head)} · {b.state === 'open' ? (b.commits == null ? '—' : `+${b.commits}`) : t(b.state)}
-                        </span>
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
-                )}
+                <SelectGroup>{names.map((name) => <SelectItem key={name} value={name}>{name}</SelectItem>)}</SelectGroup>
               </SelectContent>
             </Select>
-            <SearchField label={t('Find in opened folders')} value={query} onChange={setQuery} size="sm" />
-            <Select value={filter} onValueChange={(value) => setFilter(value as FileFilter)}>
-              <SelectTrigger size="sm" aria-label={t('Filter files')} className="w-full text-sm"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  <SelectItem value="all">{t('All files and folders')}</SelectItem>
-                  <SelectItem value="changed">{t('Changed files only')}</SelectItem>
-                  <SelectItem value="folders">{t('Folders only')}</SelectItem>
-                </SelectGroup>
-              </SelectContent>
-            </Select>
+            {newer && (
+              <Button type="button" variant="ghost" size="sm" disabled={opening} onClick={() => void openNewest()} className="settle-in text-primary hover:text-primary">
+                <ArrowsRotate data-icon="inline-start" aria-hidden="true" className={opening ? 'motion-safe:animate-spin' : undefined} />{t('Newer version')}
+              </Button>
+            )}
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto px-1.5 py-1.5">
-            {q ? (
-              matches.length === 0 ? <p className="px-3 py-3 font-sans text-sm text-muted-foreground">{t('No file in the opened folders matches.')}</p> : renderFlatList(matches, t('Matching files'))
+          <div className="flex items-center gap-1">
+            <SearchField label={t('Find in opened folders')} value={query} onChange={setQuery} className="min-w-0 flex-1" />
+            <ViewMenu
+              label={t('Filter files')}
+              narrowed={filter !== 'all'}
+              parts={[{ label: t('Show'), value: filter, options: FILTERS, onChange: (value) => setFilter(value as FileFilter) }]}
+              loading={opening}
+              onRefresh={() => void openNewest()}
+            />
+          </div>
+          {view && refused && <LoadError error={refused} what={ref} title={t('Could not open the newest version')} onRetry={() => void openNewest()} />}
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            {!view ? (
+              refused ? <LoadError error={refused} what={t('this folder')} onRetry={() => void openNewest()} className="px-3 py-3" /> : (opening || !closed) && <p role="status" className={note}>{t('Reading…')}</p>
+            ) : q ? (
+              <>
+                {matches.length > 0 && renderFlatList(matches, t('Matching files'))}
+                {found.length > MATCHES && <p className={note}>{t('The first {n} are listed. Type more to find the rest.', { n: MATCHES })}</p>}
+                {[...folders.values()].some((folder) => folder.next !== null)
+                  ? <p className={note}>{t('Not every open folder was read to its end, so files may be missing here.')}</p>
+                  : found.length === 0 && <p className={note}>{t('No file in the opened folders matches.')}</p>}
+              </>
             ) : filter === 'changed' ? (
-              statusError ? (
-                <div className="p-2 font-sans text-sm text-muted-foreground">
-                  <p className="mb-2">{t('File change status is unknown: {reason}', { reason: statusError.message })}</p>
-                  <StatusBadge status="unknown" />
-                </div>
-              ) : changedEntries.length === 0 ? (
-                <p className="px-3 py-3 font-sans text-sm text-muted-foreground">{t('No changed files against the base Commit.')}</p>
-              ) : renderFlatList(changedEntries, t('Changed files'), (p) => changedFiles.find((c) => c.path === p)?.kind ?? null)
+              !changes ? (
+                <p className={note}>{t('{branch} is not compared with another Branch.', { branch: ref })}</p>
+              ) : (
+                <>
+                  {changedEntries.length > 0 && renderFlatList(changedEntries, t('Changed files'))}
+                  {changes.leftOut !== null && <p className={note}>{t('LayerFS left something out of this comparison: {reason}', { reason: changes.leftOut })}</p>}
+                  {changes.next === null && changes.leftOut === null && changedEntries.length === 0 && <p className={note}>{t('No changed files against the base Commit.')}</p>}
+                  <ReadOn list={changes} onMore={readChangesOn} again={changesAgain} className={cn('flex-wrap px-2', changes.error && '[&>button]:ml-4')}>{changes.items.length > 0 && <span className="shrink-0 tabular-nums">{t('{n} read so far', { n: changes.items.length })}</span>}</ReadOn>
+                </>
+              )
             ) : (
-              <Tree path="/" depth={0} dirs={dirs} open={open} selected={active} onlyDirs={onlyDirs} focusPath={effectiveFocus} statuses={statuses} buttonRefs={buttonRefs} onFocusPath={setFocusPath} onToggle={toggleDir} onOpenFile={openFile} onNodeKeyDown={onNodeKeyDown} onRetryDir={(path) => load(path)} />
+              <>
+                {changes && <MarksMissing changes={changes} again={changesAgain} onMore={readChangesOn} />}
+                <Tree path="/" depth={0} folders={folders} open={open} selected={active} onlyDirs={onlyDirs} focusPath={effectiveFocus} statuses={statuses} buttonRefs={buttonRefs} onFocusPath={setFocusPath} onToggle={toggleDir} onOpenFile={openFile} onNodeKeyDown={onNodeKeyDown} onReadOn={readFolderOn} />
+              </>
             )}
           </div>
         </aside>
         <section className="flex min-h-0 min-w-0 flex-col">
-          {tabs.length > 0 && (
-            <div role="tablist" aria-label={t('Open files')} className="relative flex h-10 shrink-0 items-center gap-1 overflow-x-auto border-b bg-muted/25 px-2">
-              {tabs.map((p) => {
-                const name = p.split('/').pop() ?? p
-                const on = p === active
-                return (
-                  <div
-                    key={p}
-                    role="presentation"
-                    className={cn('group flex h-8 shrink-0 items-center gap-1 rounded-lg pr-1.5 pl-2.5 text-sm transition-colors duration-150', on ? 'bg-card text-foreground ring-1 ring-foreground/10' : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground')}
-                  >
-                    <button
-                      ref={(el) => { if (el) openTabRefs.current.set(p, el); else openTabRefs.current.delete(p) }}
-                      type="button"
-                      role="tab"
-                      aria-selected={on}
-                      tabIndex={on ? 0 : -1}
-                      title={p}
-                      onClick={() => setActive(p)}
-                      onKeyDown={(e) => {
-                        const idx = tabs.indexOf(p)
-                        const move = (next: string | undefined) => {
-                          if (!next) return
-                          e.preventDefault()
-                          setActive(next)
-                          requestAnimationFrame(() => openTabRefs.current.get(next)?.focus())
-                        }
-                        if (e.key === 'ArrowRight') move(tabs[(idx + 1) % tabs.length])
-                        else if (e.key === 'ArrowLeft') move(tabs[(idx - 1 + tabs.length) % tabs.length])
-                        else if (e.key === 'Home') move(tabs[0])
-                        else if (e.key === 'End') move(tabs[tabs.length - 1])
-                      }}
-                      className="flex items-center gap-1.5 rounded font-mono text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      <FileBadge entry={{ name, kind: 'file' }} />
-                      {name}
-                    </button>
-                    <Button type="button" variant="ghost" size="icon-sm" aria-label={t('Close {path}', { path: p })} onClick={() => closeFile(p)} className={cn('size-6 text-muted-foreground hover:text-foreground', !on && 'opacity-60 group-hover:opacity-100')}>
-                      <X className="size-3" />
-                    </Button>
-                  </div>
-                )
-              })}
-            </div>
-          )}
-          {active ? (
-            <FileBody project={project} branch={ref} head={headPin} baseCommit={baseCommit} baseBranchName={baseBranchName} path={active} tick={tick + localTick} status={statusOfPath(active)} statusLoading={statusLoading} onOpenCommit={onOpenCommit} />
+          {view && active ? (
+            <FileBody project={project} view={view} path={active} status={statusOfPath(active)} onOpenCommit={onOpenCommit}>
+              <OpenFiles paths={tabs} active={active} onChoose={setActive} onClose={closeFile} />
+            </FileBody>
           ) : (
-            <Empty icon={FileText} title={t('Open a file from the tree')} className="m-0 flex-1 justify-center rounded-none bg-transparent ring-0">
-              {t('Select a file to read its content, modification state, Commit link, or Diff.')}
-            </Empty>
+            view && !active && <Empty icon={FileText} title={t('Open a file from the tree')} />
           )}
         </section>
       </div>
+    </div>
+  )
+}
+
+interface OpenFilesProps {
+  paths: readonly string[]
+  active: string
+  onChoose: (path: string) => void
+  onClose: (path: string) => void
+}
+
+/** The open files as tabs, the chosen one in the capsule that moves between them. */
+function OpenFiles({ paths, active, onChoose, onClose }: OpenFilesProps) {
+  const { t } = useI18n()
+  const { container, indicator } = useIndicator<HTMLDivElement>()
+  const settled = useRef(false)
+  // However many are open, the chosen one's tab is in sight.
+  useLayoutEffect(() => {
+    const bar = container.current
+    const tab = bar?.querySelector<HTMLElement>('[data-active="true"]')
+    if (!bar || !tab) return
+    const from = tab.offsetLeft
+    const to = from + tab.offsetWidth
+    const left = from < bar.scrollLeft ? from : to > bar.scrollLeft + bar.clientWidth ? Math.min(from, to - bar.clientWidth) : null
+    if (left !== null) bar.scrollTo({ left, behavior: settled.current && !prefersReducedMotion() ? 'smooth' : 'instant' })
+    settled.current = true
+  }, [active, paths, container])
+  const onKeyDown = (event: React.KeyboardEvent) => {
+    const at = paths.indexOf(active)
+    const to = event.key === 'ArrowRight' ? (at + 1) % paths.length : event.key === 'ArrowLeft' ? (at - 1 + paths.length) % paths.length : event.key === 'Home' ? 0 : event.key === 'End' ? paths.length - 1 : null
+    if (to === null) return
+    event.preventDefault()
+    onChoose(paths[to])
+    container.current?.querySelector<HTMLButtonElement>(`[data-path="${CSS.escape(paths[to])}"]`)?.focus()
+  }
+  return (
+    <div ref={container} role="tablist" aria-label={t('Open files')} onKeyDown={onKeyDown} className="no-scrollbar relative isolate flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
+      <span ref={indicator} aria-hidden="true" className="indicator -z-10 rounded-full bg-muted" />
+      {paths.map((path) => {
+        const name = path.slice(path.lastIndexOf('/') + 1)
+        const on = path === active
+        return (
+          <div key={path} role="presentation" data-active={on} className="reveal-host relative flex shrink-0 rounded-full">
+            <button
+              type="button"
+              role="tab"
+              data-path={path}
+              aria-selected={on}
+              tabIndex={on ? 0 : -1}
+              title={path}
+              onClick={() => onChoose(path)}
+              className={cn('h-9 rounded-full px-8 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset', on ? 'text-foreground' : 'text-muted-foreground hover:text-foreground')}
+            >
+              {name}
+            </button>
+            <Button type="button" variant="ghost" size="icon-xs" aria-label={t('Close {path}', { path })} onClick={() => onClose(path)} className="reveal-action absolute inset-y-0 right-1 my-auto rounded-full text-muted-foreground"><X aria-hidden="true" /></Button>
+          </div>
+        )
+      })}
     </div>
   )
 }

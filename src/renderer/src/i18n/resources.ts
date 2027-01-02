@@ -86,7 +86,7 @@ export const resourcesZh: Record<string, string> = {
   "Files are copied into the project. The original folder stays in place.": "文件会复制到项目中，原始文件夹保持不变。",
   "Files open read-only, at the Branch picked above the tree.": "文件以只读方式打开，内容来自文件树上方选择的分支。",
   "Find a Branch or Commit": "查找分支或提交",
-  "Find in opened folders": "在已打开文件夹中查找",
+  "Find in opened folders": "查找文件",
   "Fit": "适应",
   "Fit to view": "适应视图",
   "Fit to view, now {value1}%": "适应视图，当前 {value1}%",

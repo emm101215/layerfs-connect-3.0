@@ -1,319 +1,190 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
-import { Box, CircleAlert, FolderOpen, FolderTree, GitBranch, GripVertical, LoaderCircle, RefreshCw, Tag, Unplug } from 'lucide-react'
-import { projectKey, projectLabel } from '@shared/host-api'
+// Sandbox / Workspace: what is mounted for a project, and beside it the terminal of the mount that is
+// chosen. The address names both, so a link leads to the very mount. One that is asked for and is not
+// there is said to be missing: nothing else is opened in its place.
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { projectKey } from '@shared/host-api'
 
-import { PageHeader } from '@/components/motion'
-import { Empty, LoadError, Loading, uncertainError } from '@/components/projects/states'
-import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog'
+import { ArrowsRotate, FolderConnection, FolderMinus, FolderOpen, HelpCircle, MoreH, Plus, Trash2 } from '@/components/icons'
+import { PageHeader } from '@/components/motion/page-header'
+import { EndMount, type Ending } from '@/components/projects/end-mount'
+import { Again, mountFacts, mountWords, nameOf, reasonOf, Words } from '@/components/projects/mount-lines'
+import { AsyncBanner, BusyButton, Empty, HostNotice, LoadError, Loading } from '@/components/projects/states'
+import { MountList } from '@/components/sandbox/mount-list'
+import { Terminal } from '@/components/sandbox/terminal'
+import { Copyable } from '@/components/shared/copy-button'
+import { type FactItem, FactsButton } from '@/components/shared/facts-button'
+import { Split } from '@/components/shared/split'
 import { go } from '@/components/tabs/go'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { host } from '@/host/client'
-import { useProjects } from '@/host/use-projects'
+import { when } from '@/data/format'
+import { projectChoices } from '@/data/project-choices'
+import { mountsCalled, referenceOf } from '@/data/workspaces'
+import { useReadable } from '@/host/start'
+import { askAgain, dismiss, firstRow, isEmpty, type MountRow, openMounts, readMounts, rowsOf, useMounts } from '@/host/use-mounts'
+import type { ProjectCatalog } from '@/host/use-projects'
 import { useI18n } from '@/i18n'
-import { TerminalPanel } from './terminal-panel'
-import { WorkspaceDetailPanel } from './workspace-detail'
-import { WorkspaceSidebar } from './workspace-sidebar'
-import { captureUnmountSnapshot, sandboxCanUnmount, snapshotMatchesSandbox, useSandboxWorkspaces, workspaceRecords } from './use-sandbox-workspaces'
-import type { UnmountSnapshot, WorkspaceRecord } from './types'
 
-export interface SandboxWorkspacePageProps {
-  focus?: string
+interface SandboxWorkspacePageProps {
+  projects: ProjectCatalog
   project?: string
-  workspaceRef?: string
-  onOpenProject: (id: string) => void
-  onOpenSession: (id: string) => void
+  /** The mount that is open, by any of its names (see mountsCalled). */
+  workspace?: string
+  /** Puts what the page is about into its address. */
+  onPlace: (project: string, workspace?: string) => void
+  onNewProject: () => void
+  onOpenCommit: (project: string, branch: string | undefined, commitId: string) => void
+  back?: { label: string; onBack: () => void; carry?: string }
 }
 
-export function SandboxWorkspacePage({ focus, project, workspaceRef, onOpenProject, onOpenSession }: SandboxWorkspacePageProps) {
+export function SandboxWorkspacePage({ projects, project, workspace, onPlace, onNewProject, onOpenCommit, back }: SandboxWorkspacePageProps) {
   const { t } = useI18n()
-  const projects = useProjects()
-  const focusProject = focus?.startsWith('project:') ? focus.slice('project:'.length) : undefined
-  const focusWorkspace = focus?.startsWith('workspace:') ? focus.slice('workspace:'.length) : undefined
-  const requestedProject = project ?? focusProject
-  const requestedWorkspace = workspaceRef ?? focusWorkspace
-  const [selectedProject, setSelectedProject] = useState<string | null>(requestedProject ?? null)
-  const [selectedWorkspace, setSelectedWorkspace] = useState<string | null>(requestedWorkspace ?? null)
-  const [detailRef, setDetailRef] = useState<string | null>(null)
-  const [split, setSplit] = useState(30)
-  const [confirmation, setConfirmation] = useState<UnmountSnapshot | null>(null)
-  const [confirmationInvalid, setConfirmationInvalid] = useState(false)
-  const [mutationPending, setMutationPending] = useState(false)
-  const [mutationError, setMutationError] = useState<Error | null>(null)
-  const splitContainer = useRef<HTMLDivElement>(null)
+  const mounts = useMounts(project ?? '')
+  const [ending, setEnding] = useState<Ending | null>(null)
+  useEffect(() => { if (project) void openMounts(project) }, [project])
+  const refresh = () => { if (project) void readMounts(project) }
+  useReadable(refresh)
 
-  useEffect(() => {
-    setSelectedProject(requestedProject ?? null)
-    setSelectedWorkspace(requestedWorkspace ?? null)
-    setDetailRef(null)
-    setConfirmation(null)
-  }, [requestedProject, requestedWorkspace, focus])
+  const sandboxes = mounts?.sandboxes
+  const rows = mounts ? rowsOf(mounts) : []
+  const called = workspace === undefined ? [] : mountsCalled(rows, workspace, ({ ws }) => ws)
+  const chosen = called.length === 1 ? called[0] : undefined
 
-  useEffect(() => {
-    if (requestedProject) return
-    const catalog = projects.data
-    if (!catalog?.length) return
-    setSelectedProject((current) => current && catalog.some((item) => projectKey(item) === current) ? current : projectKey(catalog[0]))
-  }, [projects.data, requestedProject])
+  // Where nobody said which project, or which mount: the first one that is found, and it stays that one.
+  const firstProject = project ? undefined : projects.data?.[0] && projectKey(projects.data[0])
+  const first = workspace === undefined && mounts ? firstRow(mounts) : undefined
+  const firstMount = first && referenceOf(first.ws)
+  useLayoutEffect(() => {
+    if (firstProject) onPlace(firstProject)
+    else if (project && firstMount !== undefined) onPlace(project, firstMount)
+  }, [project, firstProject, firstMount, onPlace])
 
-  const sandboxes = useSandboxWorkspaces(selectedProject)
-  const entries = useMemo(() => sandboxes.entries ?? [], [sandboxes.entries])
-  const records = useMemo(() => selectedProject ? workspaceRecords(entries, selectedProject) : [], [entries, selectedProject])
-  const selectedRecord = records.find((record) => record.workspaceRef === selectedWorkspace) ?? null
-  const detailRecord = records.find((record) => record.workspaceRef === detailRef) ?? null
-  const requestedWorkspaceUnavailable = Boolean(
-    requestedWorkspace
-    && selectedWorkspace === requestedWorkspace
-    && !selectedRecord
-    && sandboxes.entries
-    && entries.every((entry) => entry.readState !== 'loading')
-  )
+  /** What they were called, for when one is not there any more: a reference says nothing to a reader. */
+  const names = useRef(new Map<string, string>())
+  for (const { ws } of rows) names.current.set(referenceOf(ws), nameOf(ws))
+  /** The one beside the open one, to go on to when the reader ends that. */
+  const beside = useRef<MountRow>(undefined)
+  const at = rows.findIndex((row) => row === chosen)
+  if (chosen) beside.current = rows[at + 1] ?? rows[at - 1]
+  const goOn = () => { if (project) onPlace(project, beside.current && referenceOf(beside.current.ws)) }
 
-  useEffect(() => {
-    if (!sandboxes.entries) return
-    setSelectedWorkspace((current) => {
-      if (requestedWorkspace && current === requestedWorkspace) return current
-      if (current && records.some((record) => record.workspaceRef === current)) return current
-      if (entries.some((entry) => entry.readState === 'loading')) return current
-      return records[0]?.workspaceRef ?? null
-    })
-  }, [sandboxes.entries, entries, records, requestedWorkspace])
-
-  const changeProject = (value: string) => {
-    setSelectedProject(value)
-    setSelectedWorkspace(null)
-    setDetailRef(null)
-    setConfirmation(null)
-  }
-
-  const refresh = () => {
-    setConfirmation(null)
-    setDetailRef(null)
-    setMutationError(null)
-    sandboxes.reload()
-  }
-
-  const beginUnmount = (record: WorkspaceRecord) => {
-    if (!sandboxCanUnmount(record.sandbox)) return
-    setDetailRef(null)
-    setMutationError(null)
-    setConfirmationInvalid(false)
-    setConfirmation(captureUnmountSnapshot(record))
-  }
-
-  const confirmUnmount = async () => {
-    const snapshot = confirmation
-    if (!snapshot || mutationPending || confirmationInvalid) return
-    setMutationPending(true)
-    setMutationError(null)
-    try {
-      const latest = await host.sandbox(snapshot.sandboxName)
-      if (!snapshotMatchesSandbox(snapshot, latest)) {
-        setConfirmationInvalid(true)
-        throw Object.assign(new Error(t('This Workspace changed, was unmounted, or can no longer be read safely. Refresh before opening a new unmount confirmation.')), { code: 'StaleWorkspace' })
-      }
-      await host.unmountWorkspace(snapshot.workspaceRef, false)
-      setConfirmation(null)
-      setDetailRef(null)
-      sandboxes.reload()
-    } catch (cause) {
-      setConfirmationInvalid(true)
-      setMutationError(cause instanceof Error ? cause : new Error(String(cause)))
-    } finally {
-      setMutationPending(false)
-    }
-  }
-
-  const updateSplit = (clientX: number) => {
-    const bounds = splitContainer.current?.getBoundingClientRect()
-    if (!bounds || bounds.width <= 0) return
-    setSplit(Math.min(45, Math.max(24, ((clientX - bounds.left) / bounds.width) * 100)))
-  }
-
-  const startResize = (event: ReactPointerEvent<HTMLDivElement>) => {
-    event.currentTarget.setPointerCapture(event.pointerId)
-    updateSplit(event.clientX)
+  const isReading = !!mounts?.listing || !!sandboxes?.some((state) => state.reading)
+  const reading = <Loading label={t('Reading Sandboxes and Workspaces…')} />
+  const open = (project: string): ReactNode => {
+    if (!sandboxes) return mounts?.error ? <LoadError error={mounts.error} what={t('Workspaces')} onRetry={refresh} retrying={mounts.listing} /> : reading
+    if (!rows.length && !workspace && sandboxes.every(isEmpty)) return <Empty icon={FolderConnection} title={t('No Workspaces mounted')} />
+    return (
+      <Split id="sandbox" label={t('Width of the list')} list={<MountList sandboxes={sandboxes} rows={rows} chosen={chosen?.id} onChoose={({ ws }) => onPlace(project, referenceOf(ws))} onCheck={(key) => void askAgain(project, key)} />}>
+        {chosen ? (
+          <>
+            <MountBar row={chosen} onCheck={() => void askAgain(project, chosen.in.key)} onDismiss={() => { dismiss(project, chosen.id); goOn() }} onOpenCommit={(branch, id) => onOpenCommit(project, branch, id)} />
+            {chosen.unclean
+              ? <p className="text-sm break-words text-muted-foreground">{reasonOf(chosen.unclean)}</p>
+              : <Terminal key={chosen.id} id={chosen.id} reference={referenceOf(chosen.ws)} />}
+          </>
+        ) : isReading ? reading : workspace !== undefined && (
+          <Empty icon={HelpCircle} title={t(called.length ? 'More than one mount is called {name}' : '{name} is not mounted', { name: names.current.get(workspace) ?? workspace })}>
+            {called.length ? t('Choose the one you mean from the list.') : sandboxes.some(({ error }) => error) && t('Some Sandboxes did not say what is mounted in them.')}
+          </Empty>
+        )}
+      </Split>
+    )
   }
 
   return (
-    <div className="@container/sandbox flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <PageHeader
-        className="shrink-0 border-b border-border bg-background"
-        width="max-w-[100rem]"
+        width="max-w-none"
         title={t('Sandbox / Workspace')}
-        actions={
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <Select value={selectedProject ?? ''} onValueChange={changeProject} disabled={!projects.data?.length}>
-              <SelectTrigger className="w-56 max-w-[70vw]" aria-label={t('Current Project')}>
-                <SelectValue placeholder={t('Select Project')} />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  {selectedProject && !(projects.data ?? []).some((item) => projectKey(item) === selectedProject) && (
-                    <SelectItem value={selectedProject}>{projectLabel(selectedProject)}</SelectItem>
-                  )}
-                  {(projects.data ?? []).map((item) => <SelectItem key={projectKey(item)} value={projectKey(item)}>{projectLabel(projectKey(item))}</SelectItem>)}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-            <Button type="button" variant="outline" size="icon-sm" aria-label={t('Refresh')} title={t('Refresh')} disabled={!selectedProject || sandboxes.loading} onClick={refresh}>
-              <RefreshCw className={sandboxes.loading ? 'animate-spin motion-reduce:animate-none' : ''} />
-            </Button>
-            <Button type="button" variant="outline" size="sm" disabled={!selectedProject} onClick={() => { if (selectedProject) go.project(selectedProject, 'workspaces') }}>
-              <FolderTree data-icon="inline-start" />{t('Open Project Workspaces')}
-            </Button>
-          </div>
-        }
+        carry="title:sandbox"
+        back={back}
+        badges={project && (
+          <Select value={project} onValueChange={(next) => onPlace(next)}>
+            <SelectTrigger aria-label={t('Project')} title={project} data-carry={`title:${project}`} className="max-w-64 min-w-0 rounded-full border-0 bg-muted pl-4 font-medium"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectGroup>{projectChoices(projects.data, [project]).map(({ value, label }) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectGroup>
+            </SelectContent>
+          </Select>
+        )}
+        actions={project && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon" className="text-muted-foreground" aria-label={t('More actions')} title={t('More actions')}><MoreH aria-hidden="true" /></Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-64">
+              <DropdownMenuGroup>
+                <DropdownMenuItem onSelect={() => go.project(project, 'workspaces')}><FolderOpen aria-hidden="true" />{t('Open project Workspaces')}</DropdownMenuItem>
+                <DropdownMenuItem disabled={isReading} onSelect={refresh}><ArrowsRotate aria-hidden="true" />{t('Refresh')}</DropdownMenuItem>
+              </DropdownMenuGroup>
+              {chosen?.may.unmount && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuGroup>
+                    <DropdownMenuItem onSelect={() => setEnding({ row: chosen, discard: false })}><FolderMinus aria-hidden="true" /><span className="truncate">{t('Unmount {name}', { name: nameOf(chosen.ws) })}</span></DropdownMenuItem>
+                    {chosen.may.discard && <DropdownMenuItem variant="destructive" onSelect={() => setEnding({ row: chosen, discard: true })}><Trash2 aria-hidden="true" />{t('Discard & unmount')}</DropdownMenuItem>}
+                  </DropdownMenuGroup>
+                </>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
       />
-
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto flex min-h-full w-full min-w-0 max-w-[100rem] flex-col gap-4 px-6 pt-4 pb-6 @min-[48rem]/sandbox:h-full @min-[48rem]/sandbox:min-h-0 @min-[48rem]/sandbox:overflow-y-auto @min-[56rem]/workspace:px-8">
-          <dl className="grid min-w-0 grid-cols-1 gap-x-6 gap-y-2 rounded-xl bg-muted/30 px-4 py-2 text-sm @min-[32rem]/sandbox:grid-cols-2 @min-[56rem]/sandbox:grid-cols-4">
-            <div className="flex min-w-0 flex-col gap-1">
-              <dt className="flex items-center gap-1.5 text-muted-foreground">
-                <GitBranch aria-hidden="true" className="size-3.5 shrink-0" />
-                {t('Branch')}
-              </dt>
-              <dd className="min-w-0 truncate font-mono text-foreground" title={selectedRecord?.branch || undefined}>
-                {selectedRecord ? selectedRecord.branch || t('Not reported') : t('Not selected')}
-              </dd>
-            </div>
-            <div className="flex min-w-0 flex-col gap-1">
-              <dt className="flex items-center gap-1.5 text-muted-foreground">
-                <Box aria-hidden="true" className="size-3.5 shrink-0" />
-                {t('Sandbox')}
-              </dt>
-              <dd className="min-w-0 truncate font-mono text-foreground" title={selectedRecord?.sandboxName}>
-                {selectedRecord?.sandboxName || t('Not selected')}
-              </dd>
-            </div>
-            <div className="flex min-w-0 flex-col gap-1">
-              <dt className="flex items-center gap-1.5 text-muted-foreground">
-                <FolderOpen aria-hidden="true" className="size-3.5 shrink-0" />
-                {t('Mount path')}
-              </dt>
-              <dd className="min-w-0 truncate font-mono text-foreground" title={selectedRecord?.mountPath}>
-                {selectedRecord?.mountPath || t('Not selected')}
-              </dd>
-            </div>
-            <div className="flex min-w-0 flex-col gap-1">
-              <dt className="flex items-center gap-1.5 text-muted-foreground">
-                <Tag aria-hidden="true" className="size-3.5 shrink-0" />
-                {t('Workspace ref')}
-              </dt>
-              <dd className="min-w-0 truncate font-mono text-foreground" title={selectedRecord?.workspaceRef}>
-                {selectedRecord?.workspaceRef || t('Not selected')}
-              </dd>
-            </div>
-          </dl>
-
-          {requestedWorkspaceUnavailable && (
-            <Alert variant="destructive" className="rounded-xl">
-              <CircleAlert aria-hidden="true" />
-              <AlertTitle>{t('Requested Workspace unavailable')}</AlertTitle>
-              <AlertDescription className="font-sans text-sm">
-                {entries.some((entry) => entry.readState === 'error')
-                  ? t('The requested Workspace could not be read. Retry the Sandbox details or select another Workspace manually.')
-                  : t('The requested Workspace was not found in the authoritative Sandbox details. Select another Workspace manually.')}
-              </AlertDescription>
-            </Alert>
-          )}
-
-          {projects.error && !projects.data && !selectedProject ? (
-            <LoadError error={projects.error} what={t('Projects')} onRetry={projects.reload} />
-          ) : projects.loading && !projects.data && !selectedProject ? (
-            <Loading label={t('Reading Projects…')} />
-          ) : projects.data?.length === 0 && !selectedProject ? (
-            <Empty icon={FolderTree} title={t('No Projects available')}>{t('Create or open a Project before inspecting its Sandboxes and Workspaces.')}</Empty>
-          ) : sandboxes.error && !sandboxes.entries ? (
-            <LoadError error={sandboxes.error} what={t('Project Sandboxes')} onRetry={sandboxes.reload} />
-          ) : sandboxes.loading && !sandboxes.entries ? (
-            <Loading label={t('Reading Sandbox records…')} />
-          ) : sandboxes.entries ? (
-            <div
-              ref={splitContainer}
-              className="grid min-h-0 min-w-0 flex-1 grid-cols-1 gap-4 @min-[48rem]/sandbox:grid-cols-[var(--workspace-split)_0.75rem_minmax(0,1fr)] @min-[48rem]/sandbox:grid-rows-[minmax(0,1fr)] @min-[48rem]/sandbox:gap-0"
-              style={{ '--workspace-split': `${split}%` } as CSSProperties}
-            >
-              <div className="flex max-h-[26rem] min-h-56 min-w-0 flex-col @min-[48rem]/sandbox:max-h-none @min-[48rem]/sandbox:min-h-0">
-                <WorkspaceSidebar
-                  entries={entries}
-                  projectId={selectedProject ?? ''}
-                  selectedWorkspaceRef={selectedWorkspace}
-                  onSelect={setSelectedWorkspace}
-                  onDetails={(record) => setDetailRef(record.workspaceRef)}
-                  onRetry={sandboxes.reload}
-                />
-              </div>
-              <div
-                role="separator"
-                aria-label={t('Resize Workspace and Terminal panels')}
-                aria-orientation="vertical"
-                aria-valuemin={24}
-                aria-valuemax={45}
-                aria-valuenow={Math.round(split)}
-                tabIndex={0}
-                onPointerDown={startResize}
-                onPointerMove={(event) => { if (event.currentTarget.hasPointerCapture(event.pointerId)) updateSplit(event.clientX) }}
-                onPointerUp={(event) => { if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId) }}
-                onKeyDown={(event) => {
-                  if (event.key === 'ArrowLeft') { event.preventDefault(); setSplit((value) => Math.max(24, value - 2)) }
-                  if (event.key === 'ArrowRight') { event.preventDefault(); setSplit((value) => Math.min(45, value + 2)) }
-                  if (event.key === 'Home') { event.preventDefault(); setSplit(24) }
-                  if (event.key === 'End') { event.preventDefault(); setSplit(45) }
-                }}
-                className="relative z-10 hidden cursor-col-resize items-center justify-center text-muted-foreground outline-none transition-colors duration-150 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none @min-[48rem]/sandbox:flex"
-              >
-                <GripVertical aria-hidden="true" className="size-3.5 shrink-0" />
-              </div>
-              <div className="relative flex min-h-[24rem] min-w-0 flex-col @min-[48rem]/sandbox:min-h-0">
-                <TerminalPanel record={selectedRecord} />
-              </div>
-            </div>
-          ) : (
-            <div role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" />{t('Reading Workspaces…')}</div>
-          )}
-        </div>
+      <div className="mx-auto flex min-h-0 w-full min-w-0 max-w-none flex-1 flex-col gap-8 px-8 pt-3 pb-6 @min-[56rem]/workspace:px-12">
+        <HostNotice shown={!!sandboxes}>
+          {sandboxes && mounts.error && <AsyncBanner kind="stale" detail={reasonOf(mounts.error)} action={<BusyButton variant="outline" size="sm" busy={mounts.listing} onClick={refresh}>{t(mounts.listing ? 'Reading…' : 'Retry')}</BusyButton>} />}
+          {project ? open(project)
+            : projects.error && !projects.data ? <LoadError error={projects.error} what={t('Projects')} onRetry={projects.reload} retrying={projects.loading} />
+              : projects.data?.length === 0 ? <Empty icon={FolderOpen} title={t('No projects yet')} action={<Button size="sm" onClick={onNewProject}><Plus data-icon="inline-start" />{t('Create project')}</Button>} />
+                : <Loading label={t('Reading projects…')} />}
+        </HostNotice>
       </div>
-
-      <WorkspaceDetailPanel
-        record={detailRecord}
-        open={detailRef !== null && detailRecord !== null}
-        onOpenChange={(open) => { if (!open) setDetailRef(null) }}
-        onOpenProject={onOpenProject}
-        onOpenSession={onOpenSession}
-        onUnmount={beginUnmount}
-        mutationPending={mutationPending}
-      />
-
-      {confirmation && (
-        <ConfirmActionDialog
-          open
-          onOpenChange={(open) => {
-            if (!open && !mutationPending) {
-              setConfirmation(null)
-              setMutationError(null)
-              setConfirmationInvalid(false)
-            }
-          }}
-          icon={Unplug}
-          destructive={false}
-          title={t('Unmount Workspace {name}?', { name: confirmation.name || confirmation.branch || confirmation.workspaceRef })}
-          description={t('LayerFS will detach this exact Workspace mount without discarding uncommitted changes. The Workspace is read again immediately before the operation.')}
-          subject={confirmation.workspaceRef}
-          statusText={confirmationInvalid ? t('Stale confirmation — refresh required') : t('Mounted · exact Workspace snapshot captured')}
-          impact={t('Affects Branch {branch} at {path} in Sandbox {sandbox}.', { branch: confirmation.branch, path: confirmation.path, sandbox: confirmation.sandboxName })}
-          confirmLabel="Unmount"
-          pendingLabel="Unmounting…"
-          pending={mutationPending}
-          confirmDisabled={confirmationInvalid}
-          error={mutationError}
-          uncertain={uncertainError(mutationError)}
-          errorTitle={t('Could not unmount Workspace')}
-          onConfirm={() => void confirmUnmount()}
+      {project && ending && (
+        <EndMount
+          key={`${ending.row.id}:${ending.discard}`}
+          project={project}
+          ending={ending}
+          now={rows.find((row) => row.id === ending.row.id)}
+          onClose={() => setEnding(null)}
+          onEnded={goOn}
         />
       )}
+    </div>
+  )
+}
+
+interface MountBarProps {
+  row: MountRow
+  onCheck: () => void
+  onDismiss: () => void
+  onOpenCommit: (branch: string | undefined, commitId: string) => void
+}
+
+/** Which mount it is, and what needs a look about it. One line where there is room for it, so that the terminal stays where it is from mount to mount. */
+function MountBar({ row, onCheck, onDismiss, onOpenCommit }: MountBarProps) {
+  const { t } = useI18n()
+  const { ws, in: { sandbox, reading }, may } = row
+  const reference = referenceOf(ws)
+  const facts: FactItem[] = [
+    ...mountFacts(row, onOpenCommit),
+    { label: t('Reference'), value: <Copyable text={reference} label={t('Copy reference')}><code>{reference}</code></Copyable> },
+    { label: t('Runtime ID'), value: sandbox.runtimeId && <code>{sandbox.runtimeId}</code> },
+    { label: t('Revision'), value: typeof ws.revision === 'number' && String(ws.revision) },
+    { label: t('Content digest'), value: ws.root && <code>{ws.root}</code> },
+    { label: t('Sandbox created'), value: typeof sandbox.created === 'number' && when(sandbox.created) },
+  ]
+  return (
+    <div className="flex min-h-9 min-w-0 shrink-0 items-start gap-4 pb-4">
+      <div className="flex min-h-9 min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1">
+        <h2 title={nameOf(ws)} className="max-w-full truncate text-base font-medium">{nameOf(ws)}</h2>
+        {ws.branch !== nameOf(ws) && <span title={ws.branch} className="max-w-full truncate text-sm text-muted-foreground">{ws.branch}</span>}
+        <Words of={mountWords(row)} />
+      </div>
+      <div className="flex min-h-9 shrink-0 items-center gap-1">
+        {may.check && <Again reading={reading} label="Check again" onClick={onCheck} />}
+        {may.dismiss && <Button type="button" variant="ghost" size="sm" onClick={onDismiss}>{t('Got it')}</Button>}
+        <FactsButton label={t('Workspace facts')} facts={facts} />
+      </div>
     </div>
   )
 }

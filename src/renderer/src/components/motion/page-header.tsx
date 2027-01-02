@@ -6,11 +6,10 @@
 // adds an `icon` tile before the title; `back` puts a back button before that,
 // in the title row, so going back costs no row of its own; `live` runs a line
 // of brand light along its bottom edge.
-import { ChevronLeft } from 'lucide-react'
+import { ChevronLeft } from '@/components/icons'
 import { type CSSProperties, type ReactNode, useEffect, useRef } from 'react'
 
 import { Button } from '@/components/ui/button'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { t } from '@/i18n'
 import { cn } from '@/lib/utils'
 
@@ -27,7 +26,9 @@ interface PageHeaderProps {
   /** Before the title block: the page's mark in a lit tile (<HeroTile>). */
   icon?: ReactNode
   /** A back button at the start of the title row; `label` (where it goes) is its tooltip. */
-  back?: { label: string; onBack: () => void }
+  back?: { label: string; onBack: () => void; carry?: string }
+  /** Marks the title as one that carries over from the page before (see viewTransition). */
+  carry?: string
   /** Something is playing: a slim animated line of brand light runs under the header. */
   live?: boolean
   /** Right side: buttons, a search box. */
@@ -49,7 +50,7 @@ interface PageHeaderProps {
   className?: string
 }
 
-export function PageHeader({ eyebrow, title, badges, description, icon, back, live, actions, tabs, children, size = 'lg', motion = true, sticky, width, className }: PageHeaderProps) {
+export function PageHeader({ eyebrow, title, carry, badges, description, icon, back, live, actions, tabs, children, size = 'lg', motion = true, sticky, width, className }: PageHeaderProps) {
   const sentinel = useRef<HTMLDivElement>(null)
   const header = useRef<HTMLElement>(null)
   useEffect(() => {
@@ -69,11 +70,11 @@ export function PageHeader({ eyebrow, title, badges, description, icon, back, li
         data-size={size}
         className={cn(
           'page-header @container/page-header relative z-20 shrink-0 app-drag',
-          sticky && 'sticky top-0 -mt-px',
+          sticky && 'sticky -top-4 -mt-px',
           className
         )}
       >
-        <div className={cn('mx-auto flex w-full min-w-0 flex-col px-6 @min-[56rem]/workspace:px-8 app-no-drag', width, size === 'lg' ? 'gap-1.5 pt-5' : size === 'md' ? 'gap-2 pt-4' : 'pt-1.5', !tabs && (size === 'lg' ? 'pb-4' : size === 'md' ? 'pb-4' : 'pb-1.5'))}>
+        <div className={cn('mx-auto flex w-full min-w-0 flex-col px-8 @min-[56rem]/workspace:px-12 app-no-drag', width, size === 'lg' ? 'gap-2 pt-5' : size === 'md' ? 'gap-2 pt-4' : 'pt-2', !tabs && (size === 'lg' ? 'pb-4' : size === 'md' ? 'pb-4' : 'pb-2'))}>
           {size === 'sm' ? (
             <div className="flex min-h-10 min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
               {back && <BackButton {...back} small />}
@@ -81,7 +82,7 @@ export function PageHeader({ eyebrow, title, badges, description, icon, back, li
               <div className="flex min-w-0 shrink items-center gap-1 text-sm @max-[46rem]/page-header:flex-1 @max-[46rem]/page-header:basis-0">
                 {eyebrow}
                 {eyebrow && title && <span aria-hidden="true" className="shrink-0 text-faint">/</span>}
-                {title && <h1 title={typeof title === 'string' ? title : undefined} className="truncate px-1 text-xl leading-7 font-medium tracking-normal">{title}</h1>}
+                {title && <h1 data-carry={carry} title={typeof title === 'string' ? title : undefined} className="truncate px-1 text-lg leading-7 font-semibold tracking-normal">{title}</h1>}
                 {badges}
               </div>
               {description && (
@@ -89,7 +90,7 @@ export function PageHeader({ eyebrow, title, badges, description, icon, back, li
                   {description}
                 </div>
               )}
-              {actions && <div className="ml-auto flex shrink-0 items-center gap-1.5">{actions}</div>}
+              {actions && <div className="ml-auto flex shrink-0 items-center gap-2">{actions}</div>}
             </div>
           ) : eyebrow && !title ? (
             <div className="flex min-h-11 min-w-0 flex-wrap items-center gap-x-4 gap-y-3">
@@ -99,7 +100,7 @@ export function PageHeader({ eyebrow, title, badges, description, icon, back, li
           ) : (
             <>
               {eyebrow && <div className={cn('flex min-w-0 items-center', motion && 'reveal')}>{eyebrow}</div>}
-              <div className={cn('flex min-w-0 flex-wrap gap-x-5 gap-y-4', icon || back ? 'items-center' : 'items-end')}>
+              <div className={cn('flex min-w-0 flex-wrap gap-x-5 gap-y-4', 'items-center')}>
                 {(icon || back) && (
                   <div className="flex shrink-0 items-center gap-1">
                     {back && <BackButton {...back} />}
@@ -107,15 +108,15 @@ export function PageHeader({ eyebrow, title, badges, description, icon, back, li
                   </div>
                 )}
                 <div className="min-w-0 flex-1">
-                  <div className={cn('flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5', motion && 'reveal')}>
+                  <div className={cn('flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2', motion && 'reveal')}>
                     {title && (
-                      <h1 title={typeof title === 'string' ? title : undefined} className="truncate text-xl leading-7 font-medium tracking-normal">{title}</h1>
+                      <h1 data-carry={carry} title={typeof title === 'string' ? title : undefined} className="truncate text-lg leading-7 font-semibold tracking-normal">{title}</h1>
                     )}
                     {badges}
                   </div>
                   {description && (
                     <div
-                      className={cn('text-muted-foreground', motion && 'reveal', size === 'lg' ? 'mt-1 max-w-2xl text-sm leading-relaxed text-pretty' : 'mt-0.5 flex min-w-0 flex-wrap items-center text-sm tabular-nums')}
+                      className={cn('text-muted-foreground', motion && 'reveal', size === 'lg' ? 'mt-1 max-w-2xl text-sm leading-relaxed text-pretty' : 'mt-1 flex min-w-0 flex-wrap items-center text-sm tabular-nums')}
                       style={{ '--i': 1 } as CSSProperties}
                     >
                       {description}
@@ -131,7 +132,7 @@ export function PageHeader({ eyebrow, title, badges, description, icon, back, li
             </>
           )}
           {children}
-          {tabs && <div className={cn('min-w-0', size === 'lg' ? 'mt-4' : size === 'sm' ? 'mt-0.5' : icon ? 'mt-3' : 'mt-1')}>{tabs}</div>}
+          {tabs && <div className={cn('min-w-0', size === 'lg' ? 'mt-4' : size === 'sm' ? 'mt-1' : icon ? 'mt-3' : 'mt-1')}>{tabs}</div>}
         </div>
         {live && <span aria-hidden="true" className="live-line" />}
       </header>
@@ -139,17 +140,13 @@ export function PageHeader({ eyebrow, title, badges, description, icon, back, li
   )
 }
 
-/** A round chevron that goes back; where it goes is its tooltip and its name. */
-function BackButton({ label, onBack, small }: { label: string; onBack: () => void; small?: boolean }) {
+/** Where the reader came from: that page's title, made into the button that goes back. */
+function BackButton({ label, onBack, carry, small }: { label: string; onBack: () => void; carry?: string; small?: boolean }) {
   const name = t('Back to {value1}', { value1: label })
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button variant="ghost" size={small ? 'icon-sm' : 'icon'} aria-label={name} onClick={onBack} className={cn('group/back rounded-lg text-muted-foreground hover:text-foreground', small ? '-ml-2' : '-ml-2.5')}>
-          <ChevronLeft className={cn('transition-transform duration-(--dur-base) ease-out-expo group-hover/back:-translate-x-0.5', small ? 'size-4' : 'size-5')} />
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent side="bottom" align="start" className="max-w-80 text-pretty">{name}</TooltipContent>
-    </Tooltip>
+    <Button variant="ghost" size={small ? 'sm' : 'default'} aria-label={name} title={name} onClick={onBack} className="-ml-2 gap-1 px-2 font-normal text-muted-foreground hover:text-foreground">
+      <ChevronLeft aria-hidden="true" />
+      <span data-carry={carry} className="max-w-32 truncate @max-[52rem]/page-header:sr-only">{label}</span>
+    </Button>
   )
 }

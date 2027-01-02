@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import type { NavId, Selection } from '@/components/app-sidebar'
 
-/** Where a project tab opens: its own tab (history, files, …) and branch; on Storage, `focus` is a row to scroll to (see go.ts). */
+/** Where a project tab opens: its own tab (history, files, …) and branch; on Storage, `focus` is a row to scroll to (see go.ts). The LayerFS Log and Sandbox / Workspace are about a `project`, and the latter about a `workspace` in it. */
 export type ProjectLocation = { tab?: string; branch?: string; focus?: string; commit?: string; project?: string; workspace?: string }
 
 /** A place a tab showed, to go Back or Forward to; `label` names it. */

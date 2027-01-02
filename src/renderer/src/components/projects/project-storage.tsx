@@ -7,7 +7,7 @@ import { t as tr, useI18n } from '@/i18n'
 // on it, as tiles.
 import type { ProjectState, SandboxInfo, StoreStats } from '@shared/host-api'
 import { type CSSProperties, useEffect, useState } from 'react'
-import { Info, LoaderCircle, Plus } from 'lucide-react'
+import { InfoCircle, Loader, Plus } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -69,7 +69,7 @@ function Section({
         </span>
         <div className="min-w-0 flex-1">
           <h4 className="text-sm font-medium">{tr(title)}</h4>
-          {note && <p className="mt-0.5 text-sm text-muted-foreground text-pretty">{typeof note === 'string' ? tr(note) : note}</p>}
+          {note && <p className="mt-1 text-sm text-muted-foreground text-pretty">{typeof note === 'string' ? tr(note) : note}</p>}
         </div>
         {aside}
       </header>
@@ -82,7 +82,7 @@ function Section({
 function Pill({ label, children }: { label: string; children: React.ReactNode }) {
   useI18n()
   return (
-    <span className="flex items-center gap-1.5 rounded-lg bg-muted/60 px-2 py-1 text-sm">
+    <span className="flex items-center gap-2 rounded-lg bg-muted/60 px-2 py-1 text-sm">
       <span className="text-faint">{tr(label)}</span>
       <span className="font-mono text-foreground/90 tabular-nums">{children}</span>
     </span>
@@ -105,16 +105,16 @@ function StoreStatsBody({ s, t }: { s: ProjectState; t: StoreStats }) {
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium text-muted-foreground">{tr("On disk")}</p>
           <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-2">
-            <CountBytes value={onDisk} className="text-brand text-[40px] leading-none font-semibold tracking-[-0.03em]" />
+            <CountBytes value={onDisk} className="text-brand text-lg leading-none font-semibold" />
             <p className="text-base text-muted-foreground">{tr("for ")}<CountBytes value={t.logical} className="font-semibold text-foreground" />{' '}{tr("of history")}</p>
             {smaller >= 1.1 && (
-              <span className="self-center rounded-full bg-success/10 px-2.5 py-0.5 text-sm font-medium text-success tabular-nums">
+              <span className="self-center rounded-full bg-success/10 px-3 py-1 text-sm font-medium text-success tabular-nums">
                 {times(smaller)} {tr("smaller")}</span>
             )}
             {landed && (
               <span
                 key={landed.id}
-                className="flex max-w-80 items-center gap-1.5 self-center rounded-full bg-primary/10 px-2.5 py-0.5 text-sm text-accent-foreground motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2"
+                className="flex max-w-80 items-center gap-2 self-center rounded-full bg-primary/10 px-3 py-1 text-sm text-accent-foreground motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2"
               >
                 <span className="font-mono font-medium">+{bytes(landed.stored)}</span>
                 <span className="truncate">{landed.message || tr('New commit')}</span>
@@ -125,8 +125,8 @@ function StoreStatsBody({ s, t }: { s: ProjectState; t: StoreStats }) {
             <CountUp value={s.commits} /> {tr(s.commits === 1 ? "Commit" : "Commits")} · <CountUp value={s.branches.length} /> {tr(s.branches.length === 1 ? "Branch" : "Branches")} · {plural(s.layers.length, 'Layer')}
           </p>
           {t.partial && (
-            <p className="mt-1.5 flex items-start gap-1.5 text-sm text-muted-foreground text-pretty">
-              <Info aria-hidden="true" className="mt-px size-3.5 shrink-0" />
+            <p className="mt-2 flex items-start gap-2 text-sm text-muted-foreground text-pretty">
+              <InfoCircle aria-hidden="true" className="mt-px shrink-0" />
               {tr("History, unique and compressed bytes are summed over the {n} Commits read on open Branches. Init, main’s Layers and older history are not counted: this LayerFS reports no Store totals.", { n: t.commits.length })}
             </p>
           )}
@@ -202,7 +202,7 @@ function StoreCard({ s, store }: { s: ProjectState; store: StoreFacts }) {
               {store.name ? <>{tr("{family} Store", { family })} <span className="font-mono">{store.name}</span></> : tr("Project Store")}
             </h3>
             {!postgresql && store.name && (
-              <span className="max-w-full truncate rounded-full bg-foreground/[0.05] px-2.5 py-0.5 font-mono text-sm text-muted-foreground">
+              <span className="max-w-full truncate rounded-full bg-foreground/[0.05] px-3 py-1 font-mono text-sm text-muted-foreground">
                 {tr("on {machine}", { machine: store.machine ?? '?' })}
               </span>
             )}
@@ -226,7 +226,7 @@ function StoreCard({ s, store }: { s: ProjectState; store: StoreFacts }) {
       {s.storage ? (
         <StoreStatsBody s={s} t={s.storage} />
       ) : (
-        <div className="flex flex-col gap-1.5 px-6 py-5 text-sm text-muted-foreground">
+        <div className="flex flex-col gap-2 px-6 py-5 text-sm text-muted-foreground">
           <p>{tr("Store file with its WAL: ")}<span className="tabular-nums">{bytes(s.store.bytes)}</span></p>
         </div>
       )}
@@ -295,7 +295,7 @@ function NewSandbox({ project, state, taken, onMade }: { project: string; state:
       setBusy(false)
     }
   }
-  if (!open) return <Button size="sm" variant="outline" className="h-7 px-2.5 text-sm" onClick={() => { setName(suggest()); setImage(''); setError(null); setOpen(true) }}><Plus className="size-3.5" />{t('New Sandbox')}</Button>
+  if (!open) return <Button size="sm" variant="outline" className="h-7 px-3 text-sm" onClick={() => { setName(suggest()); setImage(''); setError(null); setOpen(true) }}><Plus />{t('New Sandbox')}</Button>
   return <form className="flex w-full flex-wrap items-end gap-2 border-t border-border/70 px-5 py-3" onSubmit={(e) => { e.preventDefault(); void make() }}>
     <label className="flex min-w-40 flex-1 flex-col gap-1 text-sm text-muted-foreground">{t('Name')}
       <Input value={name} onChange={(e) => setName(e.target.value)} className="h-8 font-mono text-sm" autoFocus spellCheck={false} /></label>
@@ -309,9 +309,9 @@ function NewSandbox({ project, state, taken, onMade }: { project: string; state:
             return <option key={m.name} value={m.name} disabled={!!why} title={why ?? undefined}>{why ? `${m.name} — ${why}` : m.name}</option>
           })}
         </select>
-      ) : <span className="flex h-8 items-center rounded-lg bg-muted/40 px-2.5 font-mono text-sm" title={t('A sqlite project’s Sandboxes run on its Store’s machine')}>{p.machine ?? '?'}</span>}
+      ) : <span className="flex h-8 items-center rounded-lg bg-muted/40 px-3 font-mono text-sm" title={t('A sqlite project’s Sandboxes run on its Store’s machine')}>{p.machine ?? '?'}</span>}
     </label>
-    <Button type="submit" size="sm" className="h-8 rounded-xl" disabled={busy || !name.trim() || (postgresql && !!chosen && !!pgReason(chosen))}>{busy && <LoaderCircle className="size-3.5 animate-spin" />}{t('Create')}</Button>
+    <Button type="submit" size="sm" className="h-8 rounded-xl" disabled={busy || !name.trim() || (postgresql && !!chosen && !!pgReason(chosen))}>{busy && <Loader className="animate-spin" />}{t('Create')}</Button>
     <Button type="button" size="sm" variant="ghost" className="h-8 rounded-xl" onClick={() => setOpen(false)} disabled={busy}>{t('Cancel')}</Button>
     {error != null && <Refusal error={error} className="w-full text-destructive" />}
   </form>

@@ -1,16 +1,15 @@
-// Storage's "Needs attention" (#537 §5, §8.7): what `layerfs doctor` finds in
-// the home, as a badge in the page's summary row that opens its findings.
-// Doctor is report-only: it reads records, leases, intents and workers, starts
-// no machine and changes nothing. Each finding names its entity and the call
-// that fixes it, in LayerFS's words; Connect runs none of them for you. Read
-// when the page loads or is refreshed, never on a timer.
-import { ChevronRight, CircleCheck, LoaderCircle, Stethoscope } from 'lucide-react'
+// What `layerfs doctor` finds in the home (#537 §5, §8.7): words beside Storage's title, only when
+// it found something, that open the findings under the header. Doctor is report-only: it reads
+// records, leases, intents and workers, starts no machine and changes nothing. Each finding names
+// its entity and the call that fixes it, in LayerFS's words; Connect runs none of them for you.
+// Read when the page loads or is refreshed, never on a timer.
+import { AlertCircle, AlertTriangle, ChevronDown } from '@/components/icons'
 
 import { Refusal } from '@/components/refusal'
-import { Chip } from '@/components/storage/chips'
-import { Card } from '@/components/storage/overview/row-parts'
+import { Button } from '@/components/ui/button'
 import { ago } from '@/data/format'
 import { host } from '@/host/client'
+import { useStart } from '@/host/start'
 import { type Loaded, useHostQuery } from '@/host/use-host'
 import { t, useI18n } from '@/i18n'
 import { cn } from '@/lib/utils'
@@ -19,64 +18,47 @@ import type { DoctorReport } from '@shared/host-api'
 /** Reads `layerfs doctor` again whenever `tick` changes. */
 export const useDoctor = (tick: number) => useHostQuery(() => host.doctor(), [tick])
 
-/** The summary badge: checking, nothing found, or how many findings; a button that opens them. */
-export function DoctorBadge({ read, open, onToggle }: { read: Loaded<DoctorReport>; open: boolean; onToggle: () => void }) {
+/** How many findings there are, or that doctor did not answer; nothing while it reads or when all is well. */
+export function DoctorButton({ read, open, onToggle }: { read: Loaded<DoctorReport>; open: boolean; onToggle: () => void }) {
   useI18n()
+  const { away } = useStart()
   const findings = read.data?.findings ?? []
-  const errors = findings.filter((f) => f.severity === 'error').length
-  const words = read.error ? t('Doctor did not answer') : !read.data ? t('Doctor: checking…') : findings.length === 0 ? t('Doctor: nothing found') : t(findings.length === 1 ? 'Doctor: 1 finding' : 'Doctor: {count} findings', { count: findings.length })
-  const openable = !!read.error || findings.length > 0
-  if (!read.error && read.data && findings.length === 0) return null
+  if (away || (!read.error && findings.length === 0)) return null
+  const bad = !!read.error || findings.some((f) => f.severity === 'error')
   return (
-    <button
+    <Button
       type="button"
-      disabled={!openable}
-      aria-expanded={openable ? open : undefined}
+      variant="ghost"
+      size="sm"
+      aria-expanded={open}
       onClick={onToggle}
       title={read.data ? t('layerfs doctor · checked {when}', { when: ago(read.data.at) }) : 'layerfs doctor'}
-      className={cn('inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2.5 py-1 text-sm whitespace-nowrap transition-colors', openable ? 'hover:bg-muted' : 'cursor-default', errors || read.error ? 'text-destructive' : findings.length ? 'text-warning' : 'text-muted-foreground')}
+      className={cn('-ml-2', bad ? 'text-destructive hover:text-destructive' : 'text-warning hover:text-warning')}
     >
-      {!read.data && !read.error ? <LoaderCircle className="size-3.5 animate-spin" /> : findings.length === 0 && !read.error ? <CircleCheck className="size-3.5 text-success" /> : <Stethoscope className="size-3.5" />}
-      {words}
-      {openable && <ChevronRight className={cn('size-3.5 transition-transform', open && 'rotate-90')} />}
-    </button>
+      {bad ? <AlertCircle aria-hidden="true" /> : <AlertTriangle aria-hidden="true" />}
+      {read.error ? t('Doctor did not answer') : t(findings.length === 1 ? 'Doctor: 1 finding' : 'Doctor: {count} findings', { count: findings.length })}
+      <ChevronDown aria-hidden="true" className={cn('transition-transform', open && 'rotate-180')} />
+    </Button>
   )
 }
 
-/** The findings, each with its entity and fix; the badge opens them. */
+/** The findings, each with its entity and the call that fixes it. */
 export function DoctorFindings({ read }: { read: Loaded<DoctorReport> }) {
   useI18n()
-  const report = read.data
-  const findings = report?.findings ?? []
-  const errors = findings.filter((f) => f.severity === 'error').length
-  if (read.error) return <Refusal error={read.error} className="px-1 text-warning" />
-  if (!report || findings.length === 0) return null
+  if (read.error) return <Refusal error={read.error} className="text-destructive" />
   return (
-    <Card index={0} className="overflow-hidden" aria-label={t('Needs attention')}>
-      <p className="border-b px-4 py-2.5 text-sm font-medium text-foreground">
-        {t('Needs attention')} <span className="font-mono">(layerfs doctor)</span> · {t('{count} findings ({errors} refusing calls) · checked {when}', { count: findings.length, errors, when: ago(report.at) })}
-      </p>
-      <ul>
-        {findings.map((f, i) => (
-          <li key={`${f.entity?.kind}:${f.entity?.name}:${i}`} className={cn('flex min-w-0 flex-col gap-1 px-4 py-2.5', i > 0 && 'border-t')}>
-            <span className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
-              <Chip tone={f.severity === 'error' ? 'danger' : 'warning'}>{t(f.severity === 'error' ? 'error' : 'warning')}</Chip>
-              {f.entity && (
-                <span>
-                  <span className="text-muted-foreground">{f.entity.kind}</span> <span className="font-mono font-semibold">{f.entity.name}</span>
-                </span>
-              )}
-            </span>
-            <span className="text-sm break-words">{f.message}</span>
-            {f.fix && (
-              <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 font-sans text-sm text-muted-foreground">
-                <span className="shrink-0">{t('Fix command:')}</span>
-                <code className="min-w-0 font-mono text-sm break-words text-foreground">{f.fix}</code>
-              </span>
-            )}
-          </li>
-        ))}
-      </ul>
-    </Card>
+    <ul aria-label={t('Needs attention')} className="flex max-w-3xl flex-col gap-6 pb-4">
+      {(read.data?.findings ?? []).map((f, i) => (
+        <li key={`${f.entity?.kind}:${f.entity?.name}:${i}`} className="flex min-w-0 gap-3 text-sm">
+          {f.severity === 'error'
+            ? <AlertCircle role="img" aria-label={t('error')} className="text-destructive" />
+            : <AlertTriangle role="img" aria-label={t('warning')} className="text-warning" />}
+          <div className="flex min-w-0 flex-col gap-1 leading-6">
+            <p className="break-words">{f.entity && <span className="font-medium">{f.entity.name} </span>}{f.message}</p>
+            {f.fix && <code className="min-w-0 break-words text-muted-foreground">{f.fix}</code>}
+          </div>
+        </li>
+      ))}
+    </ul>
   )
 }

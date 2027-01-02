@@ -4,9 +4,10 @@
 // branch.list_commits per Branch. LayerFS records no author; a Commit's agent
 // comes from the run's trace (the call that made it), when a run made it.
 
-import type { BranchInfo, CommitInfo, ProjectState, RunDetail } from '@shared/host-api'
+import type { BranchInfo, LayerInfo, ProjectState, RunDetail } from '@shared/host-api'
 
 import { ago, toMs } from '@/data/format'
+import type { Version } from '@/data/history-lines'
 
 export type BranchState = 'open' | 'merged' | 'published'
 
@@ -22,6 +23,8 @@ export interface HistoryCommit {
   message: string
   /** Epoch ms; 0 when LayerFS did not say. */
   at: number
+  /** Its place in time: never later than the version saved on top of it, whatever a clock said. */
+  order: number
   ago: string
   parent: string | null
   /** A merge Commit's second parent. */
@@ -30,13 +33,18 @@ export interface HistoryCommit {
   /** The run's agent whose call made it; absent when the trace does not say. */
   by?: string
   changes: FileChange[]
+  /** LayerFS has more changed files than these. */
+  moreChanges: boolean
 }
 
 /** One publication on main. */
 export interface Layer {
   id: string
   at: number
+  order: number
   ago: string
+  /** The publication before it; null for the first, or when LayerFS did not say. */
+  parent: string | null
   message: string
   /** The Branch whose publish made this Layer; absent for Init. */
   from?: string
@@ -67,6 +75,11 @@ export interface ForkTree {
   /** Depth-first, oldest fork first, starting with main. */
   order: string[]
   commits: Map<string, HistoryCommit>
+  /**
+   * Branches with older versions than were read, each with the last version of its unbroken line
+   * from the newest down; null when none was read. A version further down was read by its id alone.
+   */
+  unread: ReadonlyMap<string, string | null>
   /** The run's agents, root first: their place picks their colour. */
   agents: string[]
   /** Agents with a call in flight right now. */
@@ -82,8 +95,17 @@ export function authorsOf(run: RunDetail | undefined): Map<string, string> {
   return by
 }
 
-/** Builds the tree. `commits` holds each Branch's list_commits answer, newest first. */
-export function buildForkTree(state: ProjectState, commits: Record<string, CommitInfo[]>, run?: RunDetail): ForkTree {
+/** Gives versions listed newest first their places in time, in step with the list: one without a time takes that of the one above it. */
+function placer() {
+  let above = Number.MAX_SAFE_INTEGER
+  return (at: number) => {
+    if (at > 0) above = Math.min(above, at)
+    return above
+  }
+}
+
+/** Builds the tree. `commits` and `state.layers` hold each Branch's versions, newest first. */
+export function buildForkTree(state: Pick<ProjectState, 'branches'> & { layers: readonly (LayerInfo & { parent?: string | null })[] }, commits: Record<string, readonly Version[]>, unread: ForkTree['unread'] = new Map(), run?: RunDetail): ForkTree {
   const now = Date.now()
   const authors = authorsOf(run)
   const time = (at: number | null) => toMs(at) ?? 0
@@ -98,7 +120,9 @@ export function buildForkTree(state: ProjectState, commits: Record<string, Commi
   // A Branch's list_commits may reach back past its fork point into its
   // parent's history; each Commit belongs to the Branch that made it.
   for (const [name, list] of Object.entries(commits)) {
+    const place = placer()
     for (const c of list) {
+      const order = place(time(c.at))
       const branch = c.branch && branchInfo.has(c.branch) ? c.branch : name
       if (all.has(c.id) && branch !== name) continue
       all.set(c.id, {
@@ -106,12 +130,14 @@ export function buildForkTree(state: ProjectState, commits: Record<string, Commi
         branch,
         message: c.message || '(no message)',
         at: time(c.at),
+        order,
         ago: ago(c.at, now),
         parent: c.parent,
         merged: c.merged ?? null,
         kind: c.kind ?? null,
         by: authors.get(c.id),
         changes: (c.changes ?? []).map((ch) => ({ path: ch.path, kind: ch.kind })),
+        moreChanges: c.moreChanges === true,
       })
       ownerOf.set(c.id, branch)
     }
@@ -119,7 +145,7 @@ export function buildForkTree(state: ProjectState, commits: Record<string, Commi
 
   const branches = new Map<string, ForkBranch>()
   for (const info of branchInfo.values()) {
-    const own = [...all.values()].filter((c) => c.branch === info.name).sort((a, b) => b.at - a.at)
+    const own = [...all.values()].filter((c) => c.branch === info.name).sort((a, b) => b.order - a.order)
     // A Branch with no recorded fork point forked where its oldest Commit's parent is.
     const from = info.forkedFrom ?? (info.name === 'main' ? null : (own[own.length - 1]?.parent ?? null))
     const counts = new Map<string, number>()
@@ -154,12 +180,13 @@ export function buildForkTree(state: ProjectState, commits: Record<string, Commi
     }
   }
 
+  const place = placer()
   const layers: Layer[] = state.layers
     .map((l) => {
       const from = l.from && branches.has(l.from) ? l.from : l.from ? ownerOf.get(l.from) : undefined
-      return { id: l.id, at: time(l.at), ago: ago(l.at, now), message: l.message || 'Publish', from, changes: [] }
+      return { id: l.id, at: time(l.at), order: place(time(l.at)), ago: ago(l.at, now), parent: l.parent ?? null, message: l.message || 'Publish', from, changes: [] }
     })
-    .sort((a, b) => b.at - a.at)
+    .sort((a, b) => b.order - a.order)
   for (const l of [...layers].reverse()) {
     const b = l.from ? branches.get(l.from) : undefined
     if (b && b.name !== 'main' && !b.publishedAs) b.publishedAs = l.id
@@ -167,7 +194,7 @@ export function buildForkTree(state: ProjectState, commits: Record<string, Commi
 
   // The fork point's time, for ordering siblings oldest first.
   const forkTime = (b: ForkBranch) =>
-    b.forkedFrom ? (all.get(b.forkedFrom.id)?.at ?? layers.find((l) => l.id === b.forkedFrom?.id)?.at ?? 0) : 0
+    b.forkedFrom ? (all.get(b.forkedFrom.id)?.order ?? layers.find((l) => l.id === b.forkedFrom?.id)?.order ?? 0) : 0
   for (const b of branches.values()) if (b.parent) branches.get(b.parent)?.children.push(b.name)
   for (const b of branches.values())
     b.children.sort((x, y) => forkTime(branches.get(x)!) - forkTime(branches.get(y)!) || x.localeCompare(y))
@@ -187,6 +214,7 @@ export function buildForkTree(state: ProjectState, commits: Record<string, Commi
     branches,
     order,
     commits: all,
+    unread,
     agents: run?.agents.map((a) => a.name) ?? [],
     busy: new Set(run?.agents.filter((a) => a.state === 'running').map((a) => a.name) ?? []),
   }

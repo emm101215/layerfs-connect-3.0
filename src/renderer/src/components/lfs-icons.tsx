@@ -8,12 +8,12 @@ import { cn } from '@/lib/utils'
 const files = import.meta.glob('../assets/icons/*.svg', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
 
 const TONES: Record<string, string> = {
-  l: 'stroke:var(--lfs-light,#93B1E0)',
-  d: 'stroke:var(--lfs-dark,#2F5BB5)',
-  lf: 'fill:var(--lfs-light,#93B1E0)',
-  df: 'fill:var(--lfs-dark,#2F5BB5)',
-  af: 'fill:var(--lfs-warn,#E0A030)',
-  sf: 'fill:var(--lfs-surface,#fff)',
+  l: 'stroke:var(--lfs-light)',
+  d: 'stroke:var(--lfs-dark)',
+  lf: 'fill:var(--lfs-light)',
+  df: 'fill:var(--lfs-dark)',
+  af: 'fill:var(--lfs-warn)',
+  sf: 'fill:var(--lfs-surface)',
 }
 
 /** An SVG file made ready to inline: no <style>, tone classes as styles, sized by its box. */
@@ -52,14 +52,14 @@ export interface LfsIconProps {
   title?: string
 }
 
-/** One icon of the set; 16 px unless `className` sizes it. Decorative unless given a `title`. */
+/** One icon of the set, in the same 24px box as components/icons.tsx. Decorative unless given a `title`. */
 export function LfsIcon({ name, className, title }: LfsIconProps & { name: LfsIconName }) {
   return (
     <span
       role={title ? 'img' : undefined}
       aria-label={title}
       aria-hidden={title ? undefined : true}
-      className={cn('inline-block size-4 shrink-0 [&>svg]:block', className)}
+      className={cn('icon inline-block [&>svg]:block', className)}
       dangerouslySetInnerHTML={{ __html: SVG[name] ?? '' }}
     />
   )

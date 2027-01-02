@@ -14,11 +14,11 @@ Legend file paths are relative to `src/renderer/src/`; sample names and values i
 
 | [n] | Component | file:line | one line |
 |---|---|---|---|
-| [1] | Workspaces alias branch | components/projects/project-view.tsx:42 | Maps legacy sandbox/worktree/storage project tab ids to Workspaces |
+| [1] | Workspaces alias branch | components/projects/project-view.tsx:55 | Maps legacy sandbox/worktree/storage project tab ids to Workspaces |
 
 ## States
 
-Same loading / empty / error / Dirty / Mount status states as Workspaces (`workspaces.md`). The separate top-level Sandbox / Workspace route is specified in `sandbox-workspace.md`.
+Same loading / empty / error / Dirty / Mount status states as Workspaces (`workspaces.md`). The top-level page Sandbox / Workspace is another one: `sandbox-workspace.md`.
 
 ## Menus and dialogs
 

@@ -1,39 +1,63 @@
 import { useI18n } from '@/i18n'
-import { FolderOpen, FolderSearch, Plus, RotateCw, Search, X } from 'lucide-react'
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { FolderFiles, FolderOpen, LayersAlt, Menu, Plus } from '@/components/icons'
+import { useMemo, useState } from 'react'
 import { projectKey, type ProjectSummary } from '@shared/host-api'
 
 import { PageHeader } from '@/components/motion/page-header'
 import { revealStyle } from '@/components/motion/reveal'
-import { type ProjectChats, type ProjectDetailInfo, type ProjectRowData, ProjectTable } from '@/components/projects/home/project-table'
-import { AsyncBanner, Empty, LoadError } from '@/components/projects/states'
+import { Segmented, type SegmentedOption } from '@/components/motion/tabs'
+import { SearchField } from '@/components/projects/history/parts'
+import { ProjectStacks } from '@/components/projects/home/project-stacks'
+import { ProjectList, type ProjectRowData } from '@/components/projects/home/project-list'
+import { AsyncBanner, Empty, HostNotice, LoadError } from '@/components/projects/states'
 import { storeFacts, useStorageView } from '@/components/projects/store-facts'
-import { MachineChip, runsOn, sandboxesByProject, StoreChip, useMachinesView } from '@/components/projects/where-chips'
-import { useHostBridgeState } from '@/components/shared/host-status-badge'
+import { runsOn, sandboxesByProject, useMachinesView } from '@/components/projects/where-chips'
+import { refusedWords } from '@/components/refusal'
+import { ViewMenu } from '@/components/shared/view-menu'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
-import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { toMs } from '@/data/format'
-import { host } from '@/host/client'
+import { useReadable } from '@/host/start'
 import { usePoll } from '@/host/use-host'
+import { askAgain, UNREAD, useProjectDetails } from '@/host/use-project-details'
 import type { ProjectCatalog } from '@/host/use-projects'
 import { sessionProject, useSessionRecords } from '@/host/use-session-records'
+import { useKept, useKeptScroll } from '@/lib/use-kept'
 import { useNow } from '@/lib/use-now'
 
 type Sort = 'recent' | 'name'
 type Group = 'none' | 'store' | 'machine'
 type StatusFilter = 'all' | 'attention' | 'unavailable' | 'unknown'
+type View = 'stacks' | 'list'
+const VIEW_STORE = 'connect.projects.view'
+const VIEWS = [
+  { value: 'stacks', label: 'Stacks', icon: LayersAlt },
+  { value: 'list', label: 'List', icon: Menu },
+] satisfies SegmentedOption<View>[]
+const STATUSES: { value: StatusFilter; label: string }[] = [
+  { value: 'all', label: 'All statuses' },
+  { value: 'attention', label: 'Needs attention' },
+  { value: 'unavailable', label: 'Unavailable' },
+  { value: 'unknown', label: 'Unknown' },
+]
+const GROUPS: { value: Group; label: string }[] = [
+  { value: 'none', label: 'No grouping' },
+  { value: 'store', label: 'By Store' },
+  { value: 'machine', label: 'By machine' },
+]
+const SORTS: { value: Sort; label: string }[] = [
+  { value: 'recent', label: 'Recent activity' },
+  { value: 'name', label: 'Name' },
+]
 const IDLE = '\u0000idle'
 
 interface RowGroup {
   key: string
-  head: ReactNode
+  head: string | null
   rows: ProjectRowData[]
 }
 
-function groupRows(rows: ProjectRowData[], group: Group, t: (s: string, v?: Record<string, string | number>) => string): RowGroup[] {
+function groupRows(rows: ProjectRowData[], group: Group, t: (s: string) => string): RowGroup[] {
   if (group === 'none') return [{ key: 'all', head: null, rows }]
   const by = new Map<string, ProjectRowData[]>()
   const add = (key: string, row: ProjectRowData) => by.set(key, [...(by.get(key) ?? []), row])
@@ -43,16 +67,7 @@ function groupRows(rows: ProjectRowData[], group: Group, t: (s: string, v?: Reco
     else for (const r of row.runs) add(r.machine, row)
   }
   const keys = [...by.keys()].sort((a, b) => Number(a === IDLE) - Number(b === IDLE))
-  return keys.map((key) => {
-    const first = by.get(key)![0]
-    const head = group === 'store' ? (
-      <>
-        <StoreChip store={key} />
-        <span className="font-sans text-sm font-normal text-muted-foreground">{first.facts.family === 'postgresql' ? t('PostgreSQL') : first.facts.machine ? t('SQLite · file on {machine}', { machine: first.facts.machine }) : t('SQLite')}</span>
-      </>
-    ) : key === IDLE ? <span className="font-sans text-sm font-medium text-muted-foreground">{t('Not running')}</span> : <MachineChip machine={key} />
-    return { key, head, rows: by.get(key)! }
-  })
+  return keys.map((key) => ({ key, head: key === IDLE ? t('Not running') : key, rows: by.get(key)! }))
 }
 
 interface ProjectsHomeProps {
@@ -60,18 +75,17 @@ interface ProjectsHomeProps {
   onOpenProject: (project: string) => void
   onNewProject: () => void
   onDeleteProject: (project: ProjectSummary) => void
-  onOpenSession?: (sessionId: string) => void
 }
 
-export function ProjectsHome({ projects, onOpenProject, onNewProject, onDeleteProject, onOpenSession }: ProjectsHomeProps) {
+export function ProjectsHome({ projects, onOpenProject, onNewProject, onDeleteProject }: ProjectsHomeProps) {
   const { t } = useI18n()
-  const bridge = useHostBridgeState()
-  const [query, setQuery] = useState('')
-  const [group, setGroup] = useState<Group>('none')
-  const [sort, setSort] = useState<Sort>('recent')
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
-  const [details, setDetails] = useState<Record<string, ProjectDetailInfo>>({})
-  const [detailTick, setDetailTick] = useState(0)
+  const [query, setQuery] = useKept('projects:query', '')
+  const [group, setGroup] = useKept<Group>('projects:group', 'none')
+  const [sort, setSort] = useKept<Sort>('projects:sort', 'recent')
+  const [statusFilter, setStatusFilter] = useKept<StatusFilter>('projects:status', 'all')
+  const [view, setView] = useState<View>(() => (localStorage.getItem(VIEW_STORE) === 'list' ? 'list' : 'stacks'))
+  const details = useProjectDetails(projects.data)
+  const scroller = useKeptScroll('projects')
   const storage = useStorageView()
   const sessions = useSessionRecords('projects-home').sessions
   usePoll(projects.reload, 15_000)
@@ -80,121 +94,26 @@ export function ProjectsHome({ projects, onOpenProject, onNewProject, onDeletePr
   const data = projects.data
   const error = projects.error
 
-  const sessionsByProject = useMemo(() => {
-    const map = new Map<string, NonNullable<typeof sessions>>()
-    for (const chat of sessions ?? []) {
-      const key = sessionProject(chat)
-      if (!key || chat.archived) continue
-      map.set(key, [...(map.get(key) ?? []), chat])
-    }
-    for (const list of map.values()) list.sort((a, b) => (b.updated ?? 0) - (a.updated ?? 0))
-    return map
-  }, [sessions])
-  const sessionsRef = useRef(sessionsByProject)
-  sessionsRef.current = sessionsByProject
-
-  useEffect(() => {
-    let cancelled = false
-    const list = data ?? []
-    if (!list.length) return
-    let index = 0
-    const worker = async () => {
-      while (index < list.length) {
-        const summary = list[index++]
-        const key = projectKey(summary)
-        const chats = sessionsRef.current.get(key) ?? []
-        try {
-          const st = await host.project(key)
-          if (cancelled) return
-          const branches = st.branches ?? []
-          const branch = (branches.some((b) => b.name === 'main') ? 'main' : branches[0]?.name) ?? null
-          const wsFromChat = chats.find((c) => c.workspace && c.workspace.state !== 'closed')?.workspace
-          const wsFromSandbox = st.sandboxes.flatMap((box) => (box.workspaces ?? []).map((w) => w))[0]
-          const workspace = wsFromSandbox?.branch || wsFromSandbox?.path || wsFromChat?.branch || wsFromChat?.path || null
-          const workspacePath = wsFromSandbox?.path || wsFromChat?.path || null
-          const branchHead = branches.find((b) => b.name === branch)?.head ?? null
-          setDetails((prev) => ({
-            ...prev,
-            [key]: {
-              state: prev[key]?.lastCommit ? 'loaded' : 'loading',
-              branch,
-              workspace,
-              workspacePath,
-              lastCommit: prev[key]?.lastCommit ?? null,
-              branchHead,
-            },
-          }))
-          let lastCommit: ProjectDetailInfo['lastCommit'] = null
-          let historyError: Error | null = null
-          if (branch && !st.project.refusal) {
-            try {
-              const page = await host.history(key, { branch })
-              const first = page.items?.[0]
-              lastCommit = first ? { id: first.id, message: first.message ?? '', at: first.at } : null
-            } catch (err) {
-              historyError = err instanceof Error ? err : new Error(String(err))
-            }
-          }
-          if (cancelled) return
-          setDetails((prev) => ({
-            ...prev,
-            [key]: {
-              state: (st.project.refusal && st.project.refusal.code !== 'Busy') || (historyError && !branchHead) ? 'error' : 'loaded',
-              branch,
-              workspace,
-              workspacePath,
-              lastCommit,
-              branchHead: branchHead ?? lastCommit?.id ?? null,
-              error: historyError,
-            },
-          }))
-        } catch (err) {
-          if (cancelled) return
-          const errorObj = err instanceof Error ? err : new Error(String(err))
-          setDetails((prev) => ({
-            ...prev,
-            [key]: {
-              state: 'error',
-              branch: null,
-              workspace: null,
-              workspacePath: null,
-              lastCommit: null,
-              branchHead: null,
-              error: errorObj,
-            },
-          }))
-        }
-      }
-    }
-    void Promise.all(Array.from({ length: Math.min(4, Math.max(1, list.length)) }, worker))
-    return () => { cancelled = true }
-  }, [data, detailTick])
-
-  const chats = useMemo(() => {
-    const by = new Map<string, ProjectChats>()
-    for (const [key, list] of sessionsByProject) {
-      by.set(key, { count: list.length, updated: list[0]?.updated ?? null })
+  const lastSession = useMemo(() => {
+    const by = new Map<string, number>()
+    for (const session of sessions ?? []) {
+      const key = sessionProject(session)
+      if (key && !session.archived) by.set(key, Math.max(by.get(key) ?? 0, session.updated ?? 0))
     }
     return by
-  }, [sessionsByProject])
+  }, [sessions])
   const now = useNow(true, 30_000)
 
   const all = data ?? []
   const rows: ProjectRowData[] = all.map((project) => {
     const key = projectKey(project)
-    const list = sessionsByProject.get(key) ?? []
-    const c = chats.get(key)
-    const d = details[key]
-    const session = list[0]
-    const activity = Math.max(c?.updated ?? 0, toMs(d?.lastCommit?.at) ?? 0, toMs(project.created) ?? 0) || null
+    const detail = details[key] ?? UNREAD
     return {
       project,
       facts: storeFacts(project, storage),
-      chats: c,
-      lastSession: session ? { id: session.id, title: session.title, updated: session.updated, state: session.state } : null,
       runs: sandboxes ? runsOn(sandboxes.get(key)) : null,
-      activity,
-      detail: d ?? { state: 'loading', branch: null, workspace: null, workspacePath: null, lastCommit: null, branchHead: null },
+      activity: Math.max(lastSession.get(key) ?? 0, toMs(detail.versions[0]?.at) ?? 0, toMs(project.created) ?? 0) || null,
+      detail,
     }
   })
 
@@ -203,7 +122,7 @@ export function ProjectsHome({ projects, onOpenProject, onNewProject, onDeletePr
   const q = query.trim().toLowerCase()
   const shown = rows
     .filter((row) => {
-      const text = `${row.project.name} ${row.project.key} ${row.project.store} ${row.detail.branch ?? ''} ${row.runs?.map((r) => r.machine).join(' ') ?? ''} ${row.lastSession?.title ?? ''}`.toLowerCase()
+      const text = `${row.project.name} ${row.project.key} ${row.project.store} ${row.detail.branch ?? ''} ${row.runs?.map((r) => r.machine).join(' ') ?? ''}`.toLowerCase()
       if (q && !text.includes(q)) return false
       if (statusFilter === 'attention') return needsAttention(row)
       if (statusFilter === 'unavailable') return row.detail.state === 'error' || row.project.storeState === 'down'
@@ -216,38 +135,56 @@ export function ProjectsHome({ projects, onOpenProject, onNewProject, onDeletePr
     })
   const groups = groupRows(shown, sandboxes ? group : group === 'machine' ? 'none' : group, t)
   const clear = () => { setQuery(''); setStatusFilter('all') }
-  const failedDetails = rows.filter((r) => r.detail.state === 'error').length
-  const filtersActive = q.length > 0 || statusFilter !== 'all'
+  const changeView = (next: View) => {
+    localStorage.setItem(VIEW_STORE, next)
+    setView(next)
+  }
+  const narrowed = statusFilter !== 'all' || group !== 'none' || sort !== 'recent'
+  const refresh = () => { askAgain(); projects.reload() }
+  useReadable(askAgain)
+  const refused = rows.flatMap(({ project, detail }) => (detail.refused && detail.error ? [[project.name, detail.error] as const] : []))
 
   return (
-    <div className="min-h-0 min-w-0 flex-1 overflow-y-auto">
+    <div {...scroller} className="min-h-0 min-w-0 flex-1 overflow-y-auto">
       <PageHeader
         sticky
         width="max-w-none"
         title={t('Projects')}
+        carry="title:projects"
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" size="sm" className="rounded-lg" disabled={projects.loading} onClick={projects.reload}>
-              <RotateCw data-icon="inline-start" className={projects.loading ? 'animate-spin motion-reduce:animate-none' : ''} />{t('Refresh')}
-            </Button>
-            <Button size="sm" className="rounded-lg" onClick={onNewProject}>
-              <Plus data-icon="inline-start" />{t('New project')}
-            </Button>
+          <div className="flex flex-wrap items-center gap-3">
+            {all.length > 0 && (
+              <>
+                <SearchField label={t('Search projects')} value={query} onChange={setQuery} className="w-56" />
+                <ViewMenu
+                  label={t('Filter, group and sort')}
+                  narrowed={narrowed}
+                  parts={[
+                    { label: t('Filter'), value: statusFilter, options: STATUSES, onChange: (value) => setStatusFilter(value as StatusFilter) },
+                    { label: t('Group'), value: group, options: sandboxes ? GROUPS : GROUPS.filter((g) => g.value !== 'machine'), onChange: (value) => setGroup(value as Group) },
+                    { label: t('Sort'), value: sort, options: SORTS, onChange: (value) => setSort(value as Sort) },
+                  ]}
+                  loading={projects.loading}
+                  onRefresh={refresh}
+                />
+                <Segmented
+                  aria-label={t('View')}
+                  value={view}
+                  onChange={changeView}
+                  options={VIEWS.map(({ label, ...option }) => ({ ...option, title: t(label), label: <span className="sr-only">{t(label)}</span> }))}
+                />
+              </>
+            )}
+            <Button onClick={onNewProject}><Plus data-icon="inline-start" />{t('New project')}</Button>
           </div>
         }
       />
-      <div className="mx-auto flex w-full min-w-0 max-w-none flex-col gap-4 px-6 pt-1 pb-12 @min-[56rem]/workspace:px-8">
-        {bridge.state === 'reconnecting' && <AsyncBanner kind="reconnecting" />}
+      <div className="mx-auto flex w-full min-w-0 max-w-none flex-col gap-8 px-8 pt-1 pb-12 @min-[56rem]/workspace:px-12">
+        <HostNotice shown={!!data} />
         {data && error && <AsyncBanner kind="stale" detail={error.message} action={<Button variant="outline" size="sm" onClick={projects.reload}>{t('Retry')}</Button>} />}
-        {data && failedDetails > 0 && (
-          <AsyncBanner
-            kind="partial"
-            detail={t('{n} projects could not be fully read (their Store may be down or the runtime unavailable); those cells show Unknown.', { n: failedDetails })}
-            action={<Button variant="outline" size="sm" onClick={() => setDetailTick((v) => v + 1)}>{t('Retry details')}</Button>}
-          />
-        )}
+        {refused.length > 0 && <AsyncBanner kind="partial" detail={refusedWords(refused)} action={<Button variant="outline" size="sm" disabled={projects.loading} onClick={refresh}>{t('Retry')}</Button>} />}
         {error && !data ? (
-          <LoadError error={error} what={t('Projects')} onRetry={projects.reload} />
+          <LoadError error={error} what={t('Projects')} onRetry={projects.reload} retrying={projects.loading} />
         ) : !data ? (
           <div className="flex flex-col gap-2" aria-busy="true" aria-label={t('Loading projects')}>
             {Array.from({ length: 4 }, (_, i) => (
@@ -259,84 +196,18 @@ export function ProjectsHome({ projects, onOpenProject, onNewProject, onDeletePr
             icon={FolderOpen}
             title={t('No projects yet')}
             className="rounded-2xl py-16"
-            action={<Button size="sm" className="rounded-lg" onClick={onNewProject}><Plus data-icon="inline-start" />{t('Create project')}</Button>}
-          >
-            {t('Start with an empty workspace or import an existing folder.')}
-          </Empty>
+            action={<Button size="sm" className="rounded-lg" onClick={onNewProject}><Plus data-icon="inline-start" />{t('Create project')}</Button>} />
         ) : (
           <>
-            <Card size="sm" className="py-0">
-              <CardContent className="flex min-w-0 flex-wrap items-center gap-2.5 p-3">
-              <div className="relative min-w-44 flex-1 basis-60">
-                <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  aria-label={t('Search projects')}
-                  placeholder={t('Search projects, keys, branches, sessions…')}
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  onKeyDown={(event) => { if (event.key === 'Escape' && query) { event.preventDefault(); setQuery('') } }}
-                  className="pl-8 pr-8 text-sm"
-                />
-                {query && (
-                  <Button type="button" variant="ghost" size="icon-sm" aria-label={t('Clear search')} onClick={() => setQuery('')} className="absolute top-1/2 right-0.5 size-7 -translate-y-1/2 rounded-md">
-                    <X aria-hidden="true" />
-                  </Button>
-                )}
-              </div>
-              <Select value={statusFilter} onValueChange={(value) => setStatusFilter(value as StatusFilter)}>
-                <SelectTrigger size="sm" aria-label={t('Filter by status')} className="w-auto min-w-36 text-sm">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectGroup>
-                    <SelectLabel>{t('Filter')}</SelectLabel>
-                    <SelectItem value="all">{t('All statuses')}</SelectItem>
-                    <SelectItem value="attention">{t('Needs attention')}</SelectItem>
-                    <SelectItem value="unavailable">{t('Unavailable')}</SelectItem>
-                    <SelectItem value="unknown">{t('Unknown')}</SelectItem>
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
-              <Select value={group} onValueChange={(value) => setGroup(value as Group)}>
-                <SelectTrigger size="sm" aria-label={t('Group')} className="w-auto min-w-32 text-sm">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectGroup>
-                    <SelectLabel>{t('Group')}</SelectLabel>
-                    <SelectItem value="none">{t('No grouping')}</SelectItem>
-                    <SelectItem value="store">{t('By Store')}</SelectItem>
-                    <SelectItem value="machine" disabled={!sandboxes}>{t('By machine')}</SelectItem>
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
-              <Select value={sort} onValueChange={(value) => setSort(value as Sort)}>
-                <SelectTrigger size="sm" aria-label={t('Sort')} className="w-auto min-w-36 text-sm">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectGroup>
-                    <SelectLabel>{t('Sort')}</SelectLabel>
-                    <SelectItem value="recent">{t('Recent activity')}</SelectItem>
-                    <SelectItem value="name">{t('Name')}</SelectItem>
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
-              </CardContent>
-            </Card>
             <p aria-live="polite" className="sr-only">
               {shown.length < all.length ? t('{value1} of {value2} projects', { value1: shown.length, value2: all.length }) : t(all.length === 1 ? '{count} project' : '{count} projects', { count: all.length })}
             </p>
             {shown.length === 0 ? (
-              <Empty icon={FolderSearch} title={t('No projects match')} action={<Button variant="outline" size="sm" className="rounded-lg" onClick={clear}>{t('Clear search')}</Button>} className="rounded-2xl">
-                {filtersActive ? t('Nothing matches the current search and filter. Try clearing them.') : null}
-              </Empty>
+              <Empty icon={FolderFiles} title={t('No projects match')} action={<Button variant="outline" size="sm" className="rounded-lg" onClick={clear}>{t('Clear search')}</Button>} className="rounded-2xl" />
             ) : (
-              groups.map((g) => (
-                <section key={g.key} aria-label={g.head ? undefined : t('Projects')} className="flex min-w-0 flex-col">
-                  <ProjectTable rows={g.rows} now={now} onOpen={onOpenProject} onDeleteProject={onDeleteProject} onOpenSession={onOpenSession} heading={g.head || undefined} />
-                </section>
-              ))
+              groups.map((g) => view === 'stacks'
+                ? <ProjectStacks key={g.key} rows={g.rows} feature={group === 'none' && q === ''} onOpen={onOpenProject} onDeleteProject={onDeleteProject} heading={g.head} />
+                : <ProjectList key={g.key} rows={g.rows} now={now} onOpen={onOpenProject} onDeleteProject={onDeleteProject} heading={g.head} />)
             )}
           </>
         )}

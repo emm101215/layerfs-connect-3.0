@@ -1,7 +1,7 @@
 import { t, useI18n } from '@/i18n'
 import './history.css'
 
-import { ChevronRight, GitBranch } from 'lucide-react'
+import { ChevronRight, Hierarchy2 } from '@/components/icons'
 import { type KeyboardEvent, useMemo } from 'react'
 
 import { Button } from '@/components/ui/button'
@@ -11,9 +11,6 @@ import { shortId } from '@/data/format'
 import { cn } from '@/lib/utils'
 
 export type BranchFilter = 'all' | 'open' | 'done'
-
-/** One colour per fork depth; main takes the primary colour. */
-export const laneColor = (depth: number) => (depth === 0 ? 'var(--primary)' : `var(--lane-${((depth - 1) % 4) + 1})`)
 
 /** A Branch's own match: its name, or one of its Commits' ids or messages. */
 function matches(b: ForkBranch, query: string, filter: BranchFilter) {
@@ -93,7 +90,7 @@ export function BranchTree({ tree, focus, onFocus, expanded, onToggle, query, fi
 
   const empty = narrowing && shown.size === 1 && direct.size === 0
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto px-1.5 py-2">
+    <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
       <div>
         <ul role="tree" aria-label={t("Branches by fork")} onKeyDown={onKeyDown}>
           <Node
@@ -110,7 +107,7 @@ export function BranchTree({ tree, focus, onFocus, expanded, onToggle, query, fi
         </ul>
       </div>
       {empty && (
-        <div className="hist-swap mx-1.5 mt-3 flex flex-col items-start gap-2 rounded-lg border border-dashed px-3 py-3">
+        <div className="mx-2 mt-3 flex flex-col items-start gap-3">
           <p className="text-sm text-muted-foreground">{t("No Branch or Commit matches.")}</p>
           {onClear && (
             <Button variant="outline" size="xs" onClick={onClear}>{t("Show all Branches")}</Button>
@@ -152,7 +149,7 @@ function Node(props: NodeProps) {
       <div
         data-active={selected}
         className={cn(
-          'group flex h-9 items-center gap-1 rounded-lg pr-1.5 text-sm transition-colors duration-(--dur-fast)',
+          'group flex h-9 items-center gap-1 rounded-lg pr-2 text-sm transition-colors duration-(--dur-fast)',
           selected ? 'hist-row-indicator text-accent-foreground' : 'hover:bg-muted/70',
         )}
       >
@@ -163,9 +160,9 @@ function Node(props: NodeProps) {
             aria-label={t("{value1} {value2}", {value1: t(open ? 'Collapse' : 'Expand'), value2: name})}
             onClick={() => onToggle(name)}
             disabled={narrowing}
-            className="flex size-4 shrink-0 items-center justify-center rounded text-faint transition-colors hover:text-foreground"
+            className="flex size-4 shrink-0 items-center justify-center rounded-md text-faint transition-colors hover:text-foreground"
           >
-            <ChevronRight data-open={open} className="chevron size-3.5" />
+            <ChevronRight data-open={open} className="chevron" />
           </button>
         ) : (
           <span className="w-4 shrink-0" />
@@ -177,9 +174,9 @@ function Node(props: NodeProps) {
           aria-label={name}
           title={t("{value1} · {value2}", {value1: name, value2: origin})}
           onClick={() => onFocus(name)}
-          className="flex h-full min-w-0 flex-1 items-center gap-1.5 rounded text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <GitBranch aria-hidden="true" className={cn('size-3.5 shrink-0 text-muted-foreground', quiet && 'opacity-40')} />
+          <Hierarchy2 aria-hidden="true" className={cn('shrink-0 text-muted-foreground', quiet && 'opacity-40')} />
           <span className={cn('min-w-0 flex-1 truncate', name === 'main' && 'font-semibold', quiet && 'text-faint')} title={name}>
             {label}
           </span>
@@ -195,7 +192,7 @@ function Node(props: NodeProps) {
         </button>
       </div>
       {kids.length > 0 && open && (
-          <ul role="group" className="ml-[7px] border-l border-border pl-1">
+          <ul role="group" className="ml-2 border-l border-border pl-1">
             {kids.map((k) => (
               <Node key={k} {...props} name={k} />
             ))}

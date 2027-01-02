@@ -86,6 +86,8 @@ test('pages rendered inside App <main> use flex-1 height chain rather than h-svh
     'projects/project-view.tsx',
     'projects/projects-home.tsx',
     'activity/activity-page.tsx',
+    'log/layerfs-log-page.tsx',
+    'sandbox/sandbox-workspace-page.tsx',
     'storage/storage-page.tsx',
     'sessions/session-page.tsx',
     'settings/settings-page.tsx',
@@ -126,12 +128,14 @@ test('mx-auto max-width containers stretch w-full and align PageHeader gutters b
     'sessions/session-page.tsx',
     'projects/projects-home.tsx',
     'activity/activity-page.tsx',
+    'log/layerfs-log-page.tsx',
+    'sandbox/sandbox-workspace-page.tsx',
     'settings/settings-page.tsx',
   ]
   for (const rel of headerBodyFiles) {
     const src = readFileSync(join(componentsDir, rel), 'utf8')
     for (const m of src.matchAll(/className="([^"]*mx-auto[^"]*max-w-[^"]*)"/g)) {
-      assert.ok(m[1].includes('px-6') && m[1].includes('@min-[56rem]/workspace:px-8'), `${rel} gutter matches PageHeader: ${m[1]}`)
+      assert.ok(m[1].includes('px-8') && m[1].includes('@min-[56rem]/workspace:px-12'), `${rel} gutter matches PageHeader: ${m[1]}`)
     }
   }
 })
@@ -156,7 +160,6 @@ test('pressed shadow token is a valid box-shadow list item so Input ring-3 is no
 
 test('unresolved LayerFS commands use the shared sans-label / mono-command component everywhere', () => {
   const users = [
-    'storage/store-card.tsx',
     'storage/operations.tsx',
     'storage/store-page.tsx',
     'projects/store-banner.tsx',
@@ -192,7 +195,7 @@ test('Machine and Backup entries are removed from navigation, routes and pages',
   const storagePage = readComponent('storage/storage-page.tsx')
   assert.equal(/BucketCard|<Segmented|Back up a Store|'backups'/.test(storagePage), false, 'Storage page has no Backups tab, bucket cards or backup button')
   assert.ok(storagePage.includes("j.kind !== 'backup' && j.kind !== 'restore'"), 'Storage jobs filter out backup and restore jobs')
-  for (const rel of ['storage/store-card.tsx', 'storage/store-page.tsx']) {
+  for (const rel of ['storage/store-row.tsx', 'storage/store-page.tsx']) {
     const src = readComponent(rel)
     assert.equal(src.includes('on.backup') || src.includes('on.restore') || src.includes('store-backups') || src.includes("t('Backup')"), false, `${rel} has no backup/restore actions or backup section`)
   }
@@ -208,7 +211,6 @@ test('light dots, glow rings and filler commentary cards are removed', () => {
     assert.equal(text.includes('pulse-ring'), false, 'pulse-ring glow rules are removed')
   }
   assert.equal(readComponent('projects/history/branch-tree.tsx').includes('AgentDot'), false, 'Branch tree has no agent dots')
-  assert.equal(readComponent('projects/history/lineage-graph.tsx').includes('LaneMark'), false, 'Lineage crumbs have no lane dots')
   assert.equal(existsSync(join(componentsDir, 'gap-line.tsx')), false, 'GapLine placeholder notes are deleted')
   assert.equal(readComponent('projects/project-storage.tsx').includes('GapLine'), false)
 
@@ -242,9 +244,8 @@ test('the coding agent harness, Chat page, model settings and machine/backup API
   for (const forbidden of ["id: 'chat'", "id: 'machines'", 'New chat', 'Recent sessions', 'Agents idle', 'AgentSessionSummary', 'StorageActivityLine']) {
     assert.equal(sidebar.includes(forbidden), false, `sidebar does not contain ${forbidden}`)
   }
-  for (const wanted of ["id: 'projects'", "id: 'storage'", "id: 'activity'", "id: 'log'", "id: 'sandbox'", "id: 'settings'"]) {
-    assert.ok(sidebar.includes(wanted), `sidebar keeps ${wanted}`)
-  }
+  const order = ['projects', 'storage', 'activity', 'log', 'sandbox', 'settings'].map((id) => sidebar.indexOf(`{ id: '${id}'`))
+  assert.ok(order.every((at, i) => at > (order[i - 1] ?? 0)), 'sidebar has its pages in their order')
   const app = readFileSync(join(root, 'src/renderer/src/App.tsx'), 'utf8')
   assert.equal(app.includes('ChatHome') || app.includes('SettingsDialog') || app.includes('agent-client'), false)
   const main = readFileSync(join(root, 'host/main.js'), 'utf8')
@@ -256,7 +257,7 @@ test('the coding agent harness, Chat page, model settings and machine/backup API
   assert.equal(existsSync(join(componentsDir, 'sessions/import-session-dialog.tsx')), true, 'saved session import dialog exists')
 })
 
-test('UI keeps 14px minimum text, restored rounded radii and shadcn Card partitions', () => {
+test('UI keeps 14px minimum text, rounded controls and unframed sections', () => {
   const styles = readFileSync(join(root, 'src/renderer/src/styles.css'), 'utf8')
   assert.match(styles, /font-size:\s*0\.875rem/)
   assert.ok(styles.includes('[class*="text-xs"]'))
@@ -265,7 +266,7 @@ test('UI keeps 14px minimum text, restored rounded radii and shadcn Card partiti
   assert.match(tokens, /--radius-composer:\s*12px;/)
   assert.match(tokens, /--radius-panel:\s*16px;/)
   const readComponent = (rel) => readFileSync(join(componentsDir, rel), 'utf8')
-  assert.ok(readComponent('ui/card.tsx').includes('rounded-2xl'))
+  assert.doesNotMatch(readComponent('ui/card.tsx'), /\b(?:ring-1|border|shadow|bg-card)\b/, 'Card is a section, not a box')
   assert.ok(readComponent('ui/button.tsx').includes('rounded-full'))
   assert.ok(readComponent('projects/code-view.tsx').includes("fontSize: '14px'"))
   assert.equal(readComponent('projects/code-view.tsx').includes('11.5px'), false)
@@ -275,6 +276,23 @@ test('UI keeps 14px minimum text, restored rounded radii and shadcn Card partiti
   for (const file of walk(componentsDir, false)) {
     const src = readFileSync(file, 'utf8')
     assert.equal(/\b(?:[a-z]+:)?text-xs\b|text-\[(?:[0-9]|1[0-3])(?:\.\d+)?px\]/.test(src), false, `${relative(root, file)} still uses a sub-14px text class`)
+  }
+})
+
+test('UI uses Geist, Reicon in one 24px box, and spacing on the 4px grid', () => {
+  const styles = readFileSync(join(root, 'src/renderer/src/styles.css'), 'utf8')
+  assert.match(styles, /--font-sans:\s*"Geist Variable"/)
+  assert.match(styles, /\.icon\s*\{[^}]*width:\s*24px;[^}]*height:\s*24px;[^}]*padding:\s*3px;/)
+  const tokens = readFileSync(join(root, 'src/renderer/src/tokens.css'), 'utf8')
+  assert.match(tokens, /--foreground:\s*#181818;/)
+  assert.match(tokens, /--muted-foreground:\s*#6a6a6a;/)
+  for (const file of walk(componentsDir, false)) {
+    const src = readFileSync(file, 'utf8')
+    const name = relative(root, file)
+    assert.equal(/from ['"]lucide-react['"]/.test(src), false, `${name} must take icons from @/components/icons`)
+    if (!file.endsWith('icons.tsx')) assert.equal(/from ['"]reicon-react/.test(src), false, `${name} must take icons from @/components/icons`)
+    const offGrid = src.match(/(?<![\w.])-?(?:p|px|py|pt|pb|pl|pr|m|mx|my|mt|mb|ml|mr|gap|gap-x|gap-y)-\d+\.5(?![\w.])/g)
+    assert.equal(offGrid, null, `${name} has spacing off the 4px grid: ${offGrid}`)
   }
 })
 
@@ -292,14 +310,52 @@ test('Select popovers, table cells and compact attribution stay contained and cl
   assert.ok(attribution.includes('compact = false') && attribution.includes('originText && !compact'), 'AttributionBadge honors compact')
 
   assert.ok(readComponent('projects/files-tab.tsx').includes('grid-rows-[minmax(0,1fr)_minmax(0,1fr)]'))
-  assert.ok(readComponent('projects/history-tab.tsx').includes('@min-[50rem]/history:grid-rows-[minmax(0,1fr)]'))
-  assert.ok(readComponent('shared/attribution-badge.tsx').includes('max-h-(--radix-popover-content-available-height)'), 'Attribution legend popover is bounded to Radix available height')
-  const lineageGraph = readComponent('projects/history/lineage-graph.tsx')
-  assert.ok(lineageGraph.includes('@container/lineage') && lineageGraph.includes('max-w-[44%]'), 'Lineage rows bound branch chips and size age to the pane container')
-  assert.ok(lineageGraph.includes("i === 0 || folded ? 'shrink-0' : 'min-w-0 shrink overflow-hidden'"), 'Lineage breadcrumbs keep root and folded trigger non-shrinking')
-  assert.ok(readComponent('projects/history/commit-detail.tsx').includes('@min-[20rem]/cdetail:grid-cols-[7rem_minmax(0,1fr)]'), 'Commit facts stack label and value in narrow panes')
-  assert.ok(readComponent('projects/home/project-table.tsx').includes('role="heading" aria-level={2}'), 'Grouped project tables expose CardTitle as level-2 headings')
+  assert.match(readComponent('shared/lines.tsx'), /<h2 /, 'groups of lines have level-2 headings')
   for (const rel of ['activity/activity-page.tsx', 'sessions/session-page.tsx', 'projects/trajectory-tab.tsx', 'projects/workspaces-tab.tsx']) {
     assert.doesNotMatch(readComponent(rel), /className="max-w-[^"]*break-all/, `${rel} keeps nowrap TableCell text truncated instead of spilling`)
   }
+})
+
+test('pages list things as lines that open in place, with no tables, framed panels or status pills', () => {
+  const readComponent = (rel) => readFileSync(join(componentsDir, rel), 'utf8')
+  const pages = ['activity/activity-log.tsx', 'activity/activity-page.tsx', 'log/layerfs-log-page.tsx', 'sandbox/mount-list.tsx', 'sandbox/sandbox-workspace-page.tsx', 'sandbox/terminal.tsx', 'projects/home/project-list.tsx', 'projects/trajectory-tab.tsx', 'projects/workspaces-tab.tsx', 'sessions/session-page.tsx', 'storage/storage-page.tsx', 'storage/store-page.tsx']
+  for (const rel of pages) {
+    const src = readComponent(rel)
+    assert.equal(src.includes('components/ui/table'), false, `${rel} lists lines, not a table`)
+    assert.doesNotMatch(src, /className="[^"]*\b(?:border(?!-0)|ring-1|divide-y)\b/, `${rel} draws no frames or rules`)
+  }
+  const theme = readFileSync(join(root, 'src/renderer/src/cindy-theme.css'), 'utf8')
+  assert.match(theme, /\[data-slot='badge'\] \{ border: 0; padding: 0; background: none; \}/)
+})
+
+test('the project page is read again by itself; what LayerFS refused on its tabs waits for the reader', () => {
+  const view = readFileSync(join(componentsDir, 'projects/project-view.tsx'), 'utf8')
+  assert.match(view, /usePoll\(refresh, 15_000\)/)
+  for (const tab of ['FilesTab', 'HistoryTab']) {
+    const [props] = view.match(new RegExp(`<${tab}\\s[\\s\\S]*?/>`))
+    assert.match(props, /asks=\{asks\}/, `${tab} hears when the reader asks`)
+    assert.doesNotMatch(props, /revision|tick/, `${tab} does not hear the poll`)
+  }
+})
+
+test('the terminal makes nothing up, hears Ctrl+C while something runs, and ends no mount by itself', () => {
+  const readRenderer = (rel) => readFileSync(join(root, 'src/renderer/src', rel), 'utf8')
+  const terminal = readRenderer('components/sandbox/terminal.tsx')
+  const [prompt] = terminal.match(/<Textarea[\s\S]*?\/>/)
+  assert.match(prompt, /readOnly=\{running !== null\}/)
+  assert.doesNotMatch(prompt, /disabled/, 'a disabled field hears no key')
+  assert.doesNotMatch(readRenderer('tokens.css') + readRenderer('styles.css'), /--terminal-/, 'it is one of the surfaces there are')
+  // Whoever asks LayerFS for anything here does so through the reads and the question they share with the Workspaces tab.
+  for (const rel of ['components/sandbox/terminal.tsx', 'components/sandbox/mount-list.tsx', 'components/sandbox/sandbox-workspace-page.tsx', 'host/use-terminal.ts', 'host/terminal-adapter.ts', 'data/terminal.ts'])
+    assert.doesNotMatch(readRenderer(rel), /@\/host\/client|\bfetch\(/, `${rel} sends nothing itself`)
+  assert.match(readRenderer('components/sandbox/sandbox-workspace-page.tsx'), /<EndMount\s/)
+  for (const supported of ['executionSupported', 'interruptSupported']) assert.match(readRenderer('host/terminal-adapter.ts'), new RegExp(`${supported} = false`))
+})
+
+test('a record is shown by its own fields wherever it is shown whole', () => {
+  for (const file of walk(componentsDir)) {
+    const src = readFileSync(file, 'utf8')
+    for (const [, of] of src.matchAll(/JSON\.stringify\(([^,)]*record[^,)]*\)?)/gi)) assert.match(of, /^recordOf\(/, `${relative(root, file)} leaves out what a Host may have added`)
+  }
+  assert.match(readFileSync(join(componentsDir, 'activity/activity-log.tsx'), 'utf8'), /JSON\.stringify\(recordOf\(record\), null, 2\)/)
 })

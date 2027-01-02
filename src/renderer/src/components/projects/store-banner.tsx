@@ -4,10 +4,10 @@
 // that clears it). While the Store is busy or unresolved, LayerFS refuses
 // Branch, Commit and file reads too (Busy, Unresolved): the page then shows
 // what the home's records say, and the refusal in the SDK's words.
-import { CircleAlert, Clock, LoaderCircle, Power, TriangleAlert } from 'lucide-react'
+import { AlertCircle, AlertTriangle, Clock, Loader, Power } from '@/components/icons'
 import { useState } from 'react'
 
-import { Notice } from '@/components/storage/notice'
+import { Notice } from '@/components/shared/notice'
 import { UnresolvedCalls } from '@/components/shared/unresolved-calls'
 import { Refusal } from '@/components/refusal'
 import { Button } from '@/components/ui/button'
@@ -34,7 +34,7 @@ export function StoreBanner({ state, onStart }: { state: ProjectState; onStart?:
   }
   if (p.storeState === 'unresolved') {
     return (
-      <Notice tone="danger" icon={TriangleAlert} title={t('Store {store} is unresolved: {op}', { store, op: opWords(op) ?? t('an operation') })}>
+      <Notice tone="danger" icon={AlertTriangle} title={t('Store {store} is unresolved: {op}', { store, op: opWords(op) ?? t('an operation') })}>
         {t('Its outcome was lost; Store calls are refused until the clearing call runs.')}
         <UnresolvedCalls entity="store" name={store} op={op} className="mt-1 text-sm" />
         {refused}
@@ -51,7 +51,7 @@ export function StoreBanner({ state, onStart }: { state: ProjectState; onStart?:
         actions={
           machine && onStart ? (
             <Button size="sm" variant="outline" className="rounded-xl" disabled={starting} onClick={() => { setStarting(true); setStartError(null); void onStart(machine).catch((e) => setStartError(e)).finally(() => setStarting(false)) }}>
-              {starting && <LoaderCircle className="size-3.5 animate-spin" />}
+              {starting && <Loader className="animate-spin" />}
               {starting ? t('Starting…') : t('Start {machine}', { machine })}
             </Button>
           ) : undefined
@@ -65,7 +65,7 @@ export function StoreBanner({ state, onStart }: { state: ProjectState; onStart?:
   }
   if (refusal) {
     return (
-      <Notice tone="warning" icon={CircleAlert} title={t('Some of this project could not be read')}>
+      <Notice tone="warning" icon={AlertCircle} title={t('Some of this project could not be read')}>
         {refused}
       </Notice>
     )

@@ -79,10 +79,11 @@ export function barOf(j: StorageJob): Segment[][] {
   return half === 0 ? [now, all('todo')] : [all('done'), now]
 }
 
-/** Where a running job is: "step 4 of 7", from its segments. */
-export function stepCount(j: StorageJob) {
-  const steps = STEPS[j.kind]
-  return { at: Math.max(0, steps.indexOf(j.phase ?? '')) + 1, of: steps.length }
+/** How much of the whole job is done, each step counting as wide as it is drawn. */
+export function jobShare(j: StorageJob): number {
+  const steps = barOf(j).flat()
+  const done = steps.reduce((sum, s) => sum + s.weight * (s.state === 'done' ? 1 : (s.share ?? 0)), 0)
+  return done / steps.reduce((sum, s) => sum + s.weight, 0)
 }
 
 /** A step as words: "sending", "verifying". */
@@ -194,16 +195,4 @@ export function cardJob(jobs: StorageJob[], store: string, dismissed: ReadonlySe
   const last = mine.filter((j) => j.ended).sort((a, b) => b.ended! - a.ended!)[0]
   if (!last || dismissed.has(last.id)) return undefined
   return last.error || jobUncertain(last) || now - last.ended! < SHOW_DONE_MS ? last : undefined
-}
-
-/** How many jobs run, failed, or ended unknown, undismissed and one per Store: the header's and the sidebar's marks. */
-export function jobCounts(jobs: StorageJob[], dismissed: ReadonlySet<string>) {
-  const latest = new Map<string, StorageJob>()
-  for (const j of jobs) if (!latest.has(j.store) || j.started > latest.get(j.store)!.started) latest.set(j.store, j)
-  const last = [...latest.values()].filter((j) => !dismissed.has(j.id))
-  return {
-    running: last.filter((j) => jobOutcome(j) === 'running').length,
-    failed: last.filter((j) => jobOutcome(j) === 'failed').length,
-    unknown: last.filter((j) => jobUncertain(j)).length,
-  }
 }

@@ -1,9 +1,10 @@
 // A sliding indicator: one absolutely placed element that follows whichever
-// child is active, gliding when the active child changes and snapping when the
+// child is active, stretching over to a new one and then settling on it, and snapping when the
 // layout merely moves (a resize, a folder opening above it). It writes styles
 // straight to the element, so following it costs no React renders.
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 
+import { MOVE } from '@/components/motion/flip'
 import { prefersReducedMotion } from '@/components/motion/reduced-motion'
 
 export interface IndicatorOptions {
@@ -11,6 +12,8 @@ export interface IndicatorOptions {
   selector?: string
   /** 'x' follows left and width only (an underline); 'both' also top and height (a pill). */
   axis?: 'x' | 'both'
+  /** The children travel to their new places when the list changes (useFlip): it goes with the one it is on. */
+  travels?: boolean
 }
 
 /**
@@ -38,8 +41,15 @@ function offsetWithin(el: HTMLElement, c: HTMLElement) {
   return { x: er.left - cr.left + c.scrollLeft, y: er.top - cr.top + c.scrollTop }
 }
 
-/** How long a glide keeps its transition while layout keeps moving under it. */
-const GLIDE_MS = 320
+/** The capsule reaches over to the new place first, then lets go of the old one. */
+const STRETCH = { duration: 380, reach: 0.42 }
+
+/** Where the capsule is on screen right now, part-way through a move or not. */
+function boxNow(el: HTMLElement) {
+  const style = getComputedStyle(el)
+  const matrix = new DOMMatrixReadOnly(style.transform)
+  return { x: matrix.m41, y: matrix.m42, w: Number.parseFloat(style.width), h: Number.parseFloat(style.height) }
+}
 
 /**
  * Returns refs for the container (a positioned element: `relative`) and the indicator
@@ -49,11 +59,11 @@ const GLIDE_MS = 320
 export function useIndicator<C extends HTMLElement = HTMLElement, I extends HTMLElement = HTMLSpanElement>({
   selector = '[data-active="true"]',
   axis = 'both',
+  travels = false,
 }: IndicatorOptions = {}) {
   const container = useRef<C>(null)
   const indicator = useRef<I>(null)
   const last = useRef<Element | null>(null)
-  const glideUntil = useRef(0)
   const observed = useRef<ResizeObserver | null>(null)
 
   const place = useCallback(() => {
@@ -67,16 +77,15 @@ export function useIndicator<C extends HTMLElement = HTMLElement, I extends HTML
       last.current = null
       return
     }
-    const now = performance.now()
-    if (last.current && last.current !== el && !prefersReducedMotion()) glideUntil.current = now + GLIDE_MS
+    const moves = i.hasAttribute('data-placed') && !prefersReducedMotion()
+    const from = last.current && last.current !== el && moves ? boxNow(i) : null
+    const along = travels && last.current === el && moves ? { ...boxNow(i), to: i.style.transform } : null
     if (last.current !== el) {
       observed.current?.disconnect()
       observed.current?.observe(c)
       observed.current?.observe(el)
     }
     last.current = el
-    if (now < glideUntil.current) i.setAttribute('data-glide', '')
-    else i.removeAttribute('data-glide')
     const { x, y } = offsetWithin(el, c)
     i.style.width = `${el.offsetWidth}px`
     if (axis === 'both') {
@@ -84,7 +93,23 @@ export function useIndicator<C extends HTMLElement = HTMLElement, I extends HTML
       i.style.transform = `translate(${x}px, ${y}px)`
     } else i.style.transform = `translateX(${x}px)`
     i.setAttribute('data-placed', '')
-  }, [selector, axis])
+    if (along && along.to !== i.style.transform) {
+      for (const running of i.getAnimations()) if (running.id === 'capsule') running.cancel()
+      i.animate([{ transform: `translate(${along.x}px, ${along.y}px)` }], { ...MOVE, id: 'capsule' })
+    }
+    if (!from) return
+    const top = axis === 'both' ? y : from.y
+    const height = axis === 'both' ? el.offsetHeight : from.h
+    const left = Math.min(from.x, x)
+    const up = Math.min(from.y, top)
+    const at = (bx: number, by: number, w: number, h: number) => ({ transform: `translate(${bx}px, ${by}px)`, width: `${w}px`, height: `${h}px` })
+    for (const running of i.getAnimations()) if (running.id === 'capsule') running.cancel()
+    // No last keyframe: it settles on its styles, wherever layout has put them by then.
+    i.animate([
+      { ...at(from.x, from.y, from.w, from.h), easing: 'cubic-bezier(0.3, 0, 0.2, 1)' },
+      { ...at(left, up, Math.max(from.x + from.w, x + el.offsetWidth) - left, Math.max(from.y + from.h, top + height) - up), offset: STRETCH.reach, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' },
+    ], { duration: STRETCH.duration, id: 'capsule' })
+  }, [selector, axis, travels])
 
   // every render: the active child may have changed
   useLayoutEffect(place)

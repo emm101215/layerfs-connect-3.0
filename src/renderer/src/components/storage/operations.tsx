@@ -1,7 +1,7 @@
 // Storage's operations tray: the moves, backups and restores this host started
 // (live, or ended in the last minutes) and the operations LayerFS records on
 // Stores this host is not running a job on (the CLI's too).
-import { CheckCircle2, CircleAlert, CircleHelp, HardDriveUpload, LoaderCircle } from 'lucide-react'
+import { AlertCircle, CheckCircle, HelpCircle, Loader, Upload } from '@/components/icons'
 import { useState } from 'react'
 
 import { Refusal } from '@/components/refusal'
@@ -73,9 +73,9 @@ function JobRow({ job: j }: { job: StorageJob }) {
   const share = jobShare(j)
   const outcome = jobOutcome(j)
   const uncertain = jobUncertain(j)
-  const StatusIcon = uncertain ? CircleHelp : outcome === 'failed' ? CircleAlert : outcome === 'succeeded' ? CheckCircle2 : LoaderCircle
+  const StatusIcon = uncertain ? HelpCircle : outcome === 'failed' ? AlertCircle : outcome === 'succeeded' ? CheckCircle : Loader
   return (
-    <div className="flex flex-col gap-1.5 px-4 py-2">
+    <div className="flex flex-col gap-2 px-4 py-2">
       <div className="flex flex-wrap items-center gap-2">
         <Chip tone={uncertain ? 'warning' : outcome === 'failed' ? 'danger' : running ? 'info' : 'success'} icon={StatusIcon} spin={running}>
           {t(KIND[j.kind])}
@@ -95,7 +95,7 @@ function JobRow({ job: j }: { job: StorageJob }) {
         <p className="flex flex-wrap items-center gap-2 text-muted-foreground">
           {t('The pull finished: {store} is in the home now.', { store: j.store })}
           <Button size="sm" variant="outline" disabled={again !== null} onClick={() => { setAgain('…'); host.pushStore(j.store, j.target).then(() => setAgain(null), (e: unknown) => setAgain(e instanceof Error ? e.message : String(e))) }}>
-            <HardDriveUpload className="size-3" /> {t('Push to {machine} again', { machine: j.target })}
+            <Upload /> {t('Push to {machine} again', { machine: j.target })}
           </Button>
           {again && again !== '…' && <span className="text-destructive">{again}</span>}
         </p>

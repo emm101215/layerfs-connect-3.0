@@ -9,18 +9,18 @@ drawn in [../layerfs-model.md](../layerfs-model.md).
 
 | File | Surface |
 |---|---|
-| [shell.md](shell.md) | App shell, sidebar (6 nav items, Recent projects, no footer/dots, Ctrl+B/Cmd+B, compact overlay), window bar and global dialogs |
-| [projects.md](projects.md) | Projects list (11 columns, Sessions count, plain Machine cell), search/status/group/sort, New project Dialog, Delete project AlertDialog |
-| [project.md](project.md) | Project page: header context facts, tab order (Files, History, Trajectory, Workspaces, Activity), Files tab, More actions menu |
-| [project-history.md](project-history.md) | Project History: toolbar, Branches, Lineage graph keyboard model, Commit detail and diff Sheet |
-| [trajectory.md](trajectory.md) | Project Trajectory: filters, 14 visible columns plus Expand, five attribution kinds, banners, evidence expansion, Import session Dialog |
-| [workspaces.md](workspaces.md) | Project Workspaces: 10 spec columns plus Actions, Mount/Dirty states, Unmount and Discard confirmations |
-| [storage.md](storage.md) | Storage board (Stores only; no Backups/Buckets), Store card, JobsChip and JobPanel semantics, Store page, menus and dialogs |
-| [cli-activity.md](cli-activity.md) | Activity page (journal and CLI sources), 10 columns, outcome/attribution badges, row Sheet |
-| [layerfs-log.md](layerfs-log.md) | LayerFS Log: searchable operation timeline, filters, incremental reads and event detail Sheet |
-| [sandbox-workspace.md](sandbox-workspace.md) | Sandbox / Workspace: authoritative mount details, safe unmount and terminal adapter shell |
-| [settings.md](settings.md) | Settings page General card only: language switch and LayerFS runtime facts (no model/agent/extension sections, no SettingsDialog) |
-| [session.md](session.md) | Read-only Session detail: summary, adjacent Commits and attribution, metric rules, recovery/persistence, Recent activity, Commit Sheet |
+| [shell.md](shell.md) | App shell: icon rail, open sidebar with recent projects, compact overlay, window bar, first use, a Host that is away, and how pages change |
+| [projects.md](projects.md) | Projects as stacks or a list, filter / group / sort menu, New project and Delete project dialogs |
+| [project.md](project.md) | Project page: one-row header, facts, tab order (History, Files, Trajectory, Workspaces, Activity), Files tab |
+| [project-history.md](project-history.md) | Project History: Branch pills, the open stack, version summary, draggable timeline, details Sheet |
+| [trajectory.md](trajectory.md) | Project Trajectory: what each Session did, step by step; Import session dialog |
+| [workspaces.md](workspaces.md) | Project Workspaces: one line each, Unmount and Discard confirmations |
+| [storage.md](storage.md) | Storage: one stack with a plate per Store; a Store's page with a plate per project; transfers, doctor, menus and dialogs |
+| [cli-activity.md](cli-activity.md) | Activity: a log by day from the Session journals or the LayerFS CLI calls; lines open in place |
+| [layerfs-log.md](layerfs-log.md) | LayerFS Log: the Session journals as they were recorded, narrowed by project, time and type; the record itself inside each line |
+| [sandbox-workspace.md](sandbox-workspace.md) | Sandbox / Workspace: what is mounted for a project, and beside it the terminal of the chosen mount |
+| [settings.md](settings.md) | Settings: language and LayerFS runtime facts |
+| [session.md](session.md) | Read-only Session page: its versions with their attribution, then what it did by day |
 | [project-live.md](project-live.md) | Compatibility alias note: legacy live / chats / sessions / runs project slugs map to Trajectory (see trajectory.md) |
 | [sandbox.md](sandbox.md) | Compatibility alias note: legacy sandboxes / worktree / work / worktrees / storage project slugs map to Workspaces (see workspaces.md) |
 
@@ -53,7 +53,7 @@ Legend table format (immediately below the closing fence, separated by one blank
 Legend tokens in diagrams:
 - [Button] is a button label; [Primary]* marks the primary button.
 - [v Label] is a select / dropdown; [...] is a more menu.
-- ( Chip ) is a chip / pill; Status chips use icon + text Badges without colored LED dots.
+- ( Name ) is a pill, (|Name|) the chosen one; <!> or <x> before words is a status: an icon and a word, never a pill or a colored dot.
 - (o) / ( ) are radio on / off; [x] / [ ] are checkbox on / off (use (x) or [x] carefully; [1] is a region number).
 - ____________ is a text input; [<] [>] are back / chevron.
 - ###....... is a bar or meter; |Tab| Tab is tabs (|Tab| selected).
@@ -80,7 +80,7 @@ Legend file paths are relative to src/renderer/src/.
 Note: inside the two format examples above, bracketed tokens like `[n]` or `[Surface]` are schema
 placeholders. Numbered region markers in real diagrams are written `[1]`, `[2]`, ... and appear in
 both the diagram and the legend rows (`| [1] | ... |`). Legend `file:line` paths are relative to
-`src/renderer/src/` (for example `components/projects/projects-home.tsx:223`) and point at the real
+`src/renderer/src/` (for example `components/projects/projects-home.tsx:146`) and point at the real
 component, JSX element, or CSS rule that renders that region. Aliases-only notes files
 (`project-live.md`, `sandbox.md`) follow the same source/legend convention with compatibility notes.
 

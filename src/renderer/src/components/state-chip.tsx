@@ -2,7 +2,7 @@
 // An operation in flight (`op`) overrides the word with its name and phase;
 // an uncertain one is marked. See data/states.ts.
 import type { SdkOperation } from '@shared/host-api'
-import { CheckCircle2, CircleAlert, CircleHelp, CirclePause, RotateCw } from 'lucide-react'
+import { AlertCircle, ArrowsRotate, CheckCircle, HelpCircle, PauseCircle } from '@/components/icons'
 
 import { Chip } from '@/components/storage/chips'
 import { type Entity, opWords, stateLook } from '@/data/states'
@@ -18,7 +18,7 @@ export function StateChip({ entity, state, op, className }: { entity: Entity; st
   const healthy = /^(running|ready|idle|in_use)$/.test(state ?? '') && !words
   const paused = /^(stopped|gone)$/.test(state ?? '') && !words
   const danger = look.tone === 'danger'
-  const Icon = active ? RotateCw : danger ? CircleAlert : healthy ? CheckCircle2 : paused ? CirclePause : CircleHelp
+  const Icon = active ? ArrowsRotate : danger ? AlertCircle : healthy ? CheckCircle : paused ? PauseCircle : HelpCircle
   return (
     // an op's words truncate inside the chip (its title holds them all), so a long one never spills into the next column
     <span className={cn('inline-flex max-w-full min-w-0', className)} title={words ? t('Operation {op}{uncertain}', { op: words, uncertain: op?.uncertain ? t(' (outcome uncertain)') : '' }) : undefined}>

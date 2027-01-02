@@ -81,12 +81,11 @@ interface SegmentedProps<T extends string> {
   'aria-label': string
   /** 'radiogroup' (a filter or view switch) or 'tablist' (parts of one page). */
   role?: 'radiogroup' | 'tablist'
-  size?: 'sm' | 'md'
   className?: string
 }
 
 /** A segmented control: options on a muted track, a raised pill gliding behind the chosen one. */
-export function Segmented<T extends string>({ value, onChange, options, role = 'radiogroup', size = 'sm', className, ...aria }: SegmentedProps<T>) {
+export function Segmented<T extends string>({ value, onChange, options, role = 'radiogroup', className, ...aria }: SegmentedProps<T>) {
   const { container, indicator } = useIndicator<HTMLDivElement>()
   const enabled = options.filter((o) => !o.disabled)
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -112,7 +111,7 @@ export function Segmented<T extends string>({ value, onChange, options, role = '
       role={role}
       {...aria}
       onKeyDown={onKeyDown}
-      className={cn('relative isolate flex w-fit gap-0.5 rounded-full bg-muted p-1', className)}
+      className={cn('relative isolate flex w-fit gap-1 rounded-full bg-muted p-1', className)}
     >
       <span ref={indicator} aria-hidden="true" className="indicator -z-10 rounded-full bg-card shadow-xs" />
       {options.map((o) => {
@@ -131,8 +130,7 @@ export function Segmented<T extends string>({ value, onChange, options, role = '
             tabIndex={on ? 0 : -1}
             onClick={() => onChange(o.value)}
             className={cn(
-              'flex items-center gap-1.5 rounded-full font-medium outline-none transition-colors duration-(--dur-fast) focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50',
-              size === 'sm' ? 'px-2.5 py-1 text-sm [&_svg]:size-3.5' : 'px-3 py-1 text-sm [&_svg]:size-4',
+              'flex h-7 items-center gap-2 rounded-full px-3 text-sm font-medium outline-none transition-colors duration-(--dur-fast) focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50',
               on ? 'text-foreground' : 'text-muted-foreground hover:text-foreground',
             )}
           >

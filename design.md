@@ -1,66 +1,73 @@
-<!-- Hallmark · pre-emit critique: P5 H4 E4 S5 R5 V3 -->
-# Design — LayerFS Connect
+# Design: LayerFS Connect
 
-Approved Cindy theme migration, 2026-11-07. Owner direction: one light theme,
-closer Cindy geometry, no wallpaper options and no mobile testing. This is the shared visual system for
-Projects, Storage, Activity, Settings, Project tabs and Session detail. Preserve their behavior and
-LayerFS terminology while extending the system consistently across surfaces.
-The coding agent Chat/composer, model settings, Machines and Backup/Bucket surfaces were later
-removed per user directives.
+Owner direction, 2026-12-31. One light theme for Projects, Storage, Activity, Settings, Project tabs
+and Session detail. Projects are stacks of plates, one plate per saved version, and
+History opens one stack beside a timeline that can be dragged back to any moment. Storage is the
+same stack with a plate per Store, as thick as the Store is big.
 
-## System and provenance
+## Layout and information
 
-Genre: modern-minimal. App structure: Workbench with a continuous window canvas,
-quiet sidebar, compact navigation and focused content. No marketing decoration.
-The reference is the user-supplied Cindy screenshot and makecindy/cindy commit
-`5c1ddeeab20476e9fc8fd40a99ad19ac958b7006`. Colors and geometry were verified
-against its desktop theme source; screenshot motion was not inferred.
+- No boxes inside boxes, nested cards or spare divider lines.
+- No slogans, subtitles, secondary labels or explanatory copy.
+- Alignment and spacing show the hierarchy.
+- Everything that is not a stack is a list of plain lines: no tables, frames or column headings.
+- A line says one thing. Pressing it opens the rest in place, or goes to the page it is about.
+- A state is said only when something is wrong or under way, as an icon and a word. Ready, OK and
+  Success go without saying; Unknown never does.
+- What a page is about is behind the `i` in its header; filters, grouping, sorting and refresh are
+  behind one icon.
 
-Cindy's code is Apache-2.0; adapted semantic theme values retain this source
-credit (Cindy, Copyright 2026 XD Inc.). Connect keeps its own product identity
-and artwork. No Cindy logo or character wallpaper is bundled.
+## Color and space
 
-## Tokens and typography
+- Reference: the restraint of apple.com.
+- About 90% of the area is black, white and gray; about 10% is one accent (`--primary`) for the main
+  action or the key figure.
+- No gradients, high-saturation or neon colors, or heavy shadows.
+- Red, amber and green appear only for errors, warnings and diffs, always with an icon or words.
+- Titles are heavier and darker, body text lighter. Padding and margins are 1.5 times the usual.
 
-`src/renderer/src/tokens.css` holds the single light semantic palette and compatibility
-aliases for Connect's existing shadcn consumers. `cindy-theme.css` adapts shared
-surfaces; the existing `styles.css` keeps its framework imports and utilities.
-Use existing semantic names rather than inline component colors. Use a cool neutral light-gray canvas and milky near-white raised surfaces. Use `--success`, `--warning`, `--destructive` for status and
-`--link` / `--ring` for links and focus. Brand colors are limited to identity art.
+## Type, grid and icons
 
-Inter Variable is the UI family, with system/CJK fallbacks. Monospace is reserved
-for code and identifiers. Foundation text is 14px.
-Ordinary action controls use pills; secondary tabs use compact small corners,
-content cards 12px, panels/dialogs/sheets 16px. Top-level page headers use
-20px medium titles and small unboxed glyphs. Navigation and session rows follow
-the supplied Cindy reference, with status and timestamps from real data. Spacing follows the
-existing 4px scale, with named 8/12/16/24/32px tokens for shared adapters.
+- Geist everywhere; Geist Mono for code and identifiers.
+- Titles 18px at 600 or 700. Body 16px or 14px at 400 or 500.
+- Main text `#181818`, secondary text `#6A6A6A`.
+- Every spacing value is a multiple of 4px.
+- Corner radius from 8px to 40px, by component size and level.
+- Reicon icons through `components/icons.tsx`: 18px glyph, 1.5px line, 24px transparent box.
 
-## Surfaces
+## Interaction
 
-One fixed light canvas spans the main work area. On macOS the sidebar uses
-native sidebar vibrancy under an 85% neutral tint; other platforms use the
-solid neutral fallback. There is no theme selector.
-There are no wallpaper options (owner decision, 2026-11-07). Cards use opaque raised
-surfaces and 12px corners; dialogs and sheets use 16px corners. Technical data, menus,
-dialogs, code, diffs and editor surfaces use opaque semantic fills. Texture comes from the
-native material, never grain or blue bevels.
+- Secondary actions appear on hover, focus, nearby scrolling or once the area is in use.
+- Multi-level desktop menus have an open delay, a close delay and a safe triangle between the
+  pointer and the submenu's near edge.
+- Visible keyboard focus; reduced motion is respected; transitions run 150 to 250ms, and things that
+  cross the page take up to half a second.
 
-## Interaction and accessibility
+## Continuity
 
-Use neutral ink hover/pressed states, visible blue keyboard focus, and explicit
-status labels alongside colors. Default controls have no decorative shadows;
-floating menus/dialogs may use the shared panel shadow. Fast/base/entry motion
-uses 150/200/250ms; respect reduced motion. Success stays quiet.
+When a state changes, what the reader pressed does not vanish and come back. It becomes the next
+state, so it stays clear where they came from and where they are.
 
-Keep project/Store context, Branch/Commit attribution, read-only Session recovery facts and
-destructive confirmations. Do not add Cindy-only controls without their behavior. At compact
-renderer widths, the sidebar is a dismissible overlay. The native app retains its 900px
-minimum width.
+- Navigation: a line's name becomes the page's title and the old title the back button; going back
+  runs the same way in reverse. While scrolling, the title folds into the top bar.
+- Card: a plate opens into what it holds, a Store into its projects and a project into its versions,
+  and closes along the same path.
+- Search: the field stays, matches travel up, the rest fade where they stood.
+- Chart: the small bar beside a Store's name grows into the wide one on its page.
+- Menu: menus unfold from their button; a new item drops into its place and the others make room.
+- Tab bar: the chosen capsule stretches to the next tab, then settles.
+- What is already known is drawn at once. Two pages that show the same thing have no loading state
+  between them, and a page the reader returns to is as they left it.
+- Whatever follows a finger, a pointer or a wheel is one number on a spring, never a transition of
+  fixed length.
 
-## Exports
+## Acceptance
 
-The drop-in CSS export is `src/renderer/src/tokens.css`, using existing shadcn
-variable names (`--background`, `--foreground`, `--card`, `--primary`, `--border`,
-`--ring`) and the Tailwind v4 `@theme inline` mappings already in `styles.css`.
-Do not regenerate an independent palette per page.
+Judge the rendered page in a browser, not computed values: check alignment, wrapping, space and
+overlap.
+
+## Tokens
+
+`src/renderer/src/tokens.css` holds the palette, `styles.css` the Tailwind mapping and type, and
+`cindy-theme.css` the shared surface rules. Token names were adapted from makecindy/cindy
+(Apache-2.0, Copyright 2026 XD Inc.). No Cindy logo or artwork is bundled.

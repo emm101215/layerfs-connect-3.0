@@ -1,203 +1,151 @@
-import { useEffect, useMemo, useState } from 'react'
-import { FolderClosed, GitBranch, History, ScrollText, TriangleAlert } from 'lucide-react'
-import { projectLabel } from '@shared/host-api'
+// LayerFS Log: every operation the Sessions recorded, by LayerFS's own names, each with its record
+// inside. What it is narrowed to stands behind one menu; only a project is named beside the title,
+// for that is what the page is about then, and its address says so too.
+import { useMemo, useRef } from 'react'
+import { projectRef } from '@shared/host-api'
 
+import { ActivityLog } from '@/components/activity/activity-log'
+import { LogChanged, LogCount, LogEnd } from '@/components/activity/log-state'
+import { entryAmong, journalLog } from '@/components/activity/read'
+import { DocText } from '@/components/icons'
 import { PageHeader } from '@/components/motion/page-header'
-import { AsyncBanner, Empty, LoadError, Loading } from '@/components/projects/states'
-import { useHostBridgeState } from '@/components/shared/host-status-badge'
-import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Badge } from '@/components/ui/badge'
+import { SearchField } from '@/components/projects/history/parts'
+import { AsyncBanner, Empty, HostNotice, LoadError, Loading } from '@/components/projects/states'
+import { ViewMenu } from '@/components/shared/view-menu'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { useProjects } from '@/host/use-projects'
+import { type ActivityEntry, byDay, projectOf } from '@/data/activity'
+import { dayWords } from '@/data/format'
+import { askedKind, inOrder, KIND_WORDS, kindOf, LOG_KINDS, type LogKind, type LogOrder, type LogSpan, reachesBack, recordMatches, startOf } from '@/data/log-record'
+import { projectChoices } from '@/data/project-choices'
+import { useLog } from '@/host/use-log'
+import type { ProjectCatalog } from '@/host/use-projects'
+import { useImportedSessions } from '@/host/use-session-records'
 import { useI18n } from '@/i18n'
+import { useKept, useKeptScroll } from '@/lib/use-kept'
 
-import { LogDetailPanel } from './log-detail-panel'
-import { filterLogEvents, logFocusProject } from './log-model'
-import { LogTimeline } from './log-timeline'
-import { LogToolbar } from './log-toolbar'
-import { DEFAULT_LOG_FILTERS, type LogEvent, type LogFilters, type LogProjectOption } from './types'
-import { useLogEvents } from './use-log-events'
+const KINDS = [{ value: 'all', label: 'All types' }, ...LOG_KINDS.map((kind) => ({ value: kind, label: KIND_WORDS[kind] }))]
+const SPANS: { value: LogSpan; label: string }[] = [
+  { value: 'all', label: 'All time' },
+  { value: '24h', label: 'Last 24 hours' },
+  { value: '7d', label: 'Last 7 days' },
+  { value: '30d', label: 'Last 30 days' },
+]
+const ORDERS: { value: LogOrder; label: string }[] = [
+  { value: 'newest', label: 'Newest first' },
+  { value: 'oldest', label: 'Oldest first' },
+]
+/** No project is called that. */
+const EVERY_PROJECT = ''
+/** How often it is looked at for what is new. */
+const FOLLOWED_MS = 10_000
 
 interface LayerFSLogPageProps {
-  focus?: string
+  projects: ProjectCatalog
+  /** The one it is narrowed to. */
   project?: string
-  onOpenProject: (id: string) => void
-  onOpenSession: (id: string) => void
+  onProject: (project: string | undefined) => void
+  onOpenProject: (project: string) => void
+  onOpenSession: (id: string, title?: string) => void
   onOpenCommit: (project: string, branch: string | undefined, commitId: string) => void
-  onOpenWorkspace: (project: string, workspaceRef: string) => void
+  back?: { label: string; onBack: () => void; carry?: string }
 }
 
-export function LayerFSLogPage({ focus, project, onOpenProject, onOpenSession, onOpenCommit, onOpenWorkspace }: LayerFSLogPageProps) {
-  const { t } = useI18n()
-  const bridge = useHostBridgeState()
-  const catalog = useProjects()
-  const focusedProject = logFocusProject(focus)
-  const contextProject = project?.trim() || focusedProject
-  const [filters, setFilters] = useState<LogFilters>({ ...DEFAULT_LOG_FILTERS, project: contextProject ?? 'all' })
-  const [detail, setDetail] = useState<LogEvent | null>(null)
-  const [detailOpen, setDetailOpen] = useState(false)
+export function LayerFSLogPage({ projects, project, onProject, onOpenProject, onOpenSession, onOpenCommit, back }: LayerFSLogPageProps) {
+  const { t, locale } = useI18n()
+  const [kind, setKind] = useKept<LogKind | 'all'>('log:kind', 'all')
+  const [span, setSpan] = useKept<LogSpan>('log:span', 'all')
+  const [order, setOrder] = useKept<LogOrder>('log:order', 'newest')
+  const [query, setQuery] = useKept('log:query', '')
+  const scroller = useKeptScroll(`log:${project ?? ''}`)
 
-  useEffect(() => {
-    setFilters((current) => ({ ...current, project: contextProject ?? 'all' }))
-    setDetail(null)
-    setDetailOpen(false)
-  }, [contextProject])
+  const reader = useLog(journalLog({ project, limit: 500, category: askedKind(kind) }), FOLLOWED_MS)
+  const { log, error, loading, again } = reader
+  // While something else is asked for, what was read before is looked through for it: the page never goes blank in between.
+  const before = useRef(log)
+  if (log) before.current = log
+  const read = log ?? (error ? null : before.current)
+  const since = useMemo(() => startOf(span, Date.now()), [span, log])
 
-  const activeProject = filters.project === 'all' ? undefined : filters.project
-  const log = useLogEvents(activeProject)
-  const events = useMemo(() => filterLogEvents(log.data?.events ?? [], filters), [log.data, filters])
-  const activeDetail = detail ? log.data?.events.find((event) => event.id === detail.id) ?? detail : null
+  const imported = useImportedSessions()
+  const needle = query.trim().toLowerCase()
+  const days = useMemo(() => byDay(inOrder((read?.items ?? []).map(entryAmong(imported)).filter((entry) => {
+    if (project && !log && entry.project !== project) return false
+    if (kind !== 'all' && kindOf(entry.record!) !== kind) return false
+    if (since !== null && (entry.at === null || entry.at < since)) return false
+    return recordMatches(entry, needle)
+  }), order)), [read, log, imported, project, kind, since, needle, order, locale])
 
-  const projects = useMemo<LogProjectOption[]>(() => {
-    const options = new Map<string, string>()
-    for (const item of catalog.data ?? []) options.set(item.key, projectLabel(item.key))
-    for (const event of log.data?.events ?? []) {
-      if (event.projectId && !options.has(event.projectId)) options.set(event.projectId, projectLabel(event.projectId))
-    }
-    if (contextProject && !options.has(contextProject)) options.set(contextProject, projectLabel(contextProject))
-    return [...options].map(([value, label]) => ({ value, label })).sort((left, right) => left.label.localeCompare(right.label))
-  }, [catalog.data, log.data, contextProject])
-
-  const recordedBranches = useMemo(() => activeProject
-    ? [...new Set((log.data?.events ?? []).map((event) => event.branchId).filter((branch): branch is string => Boolean(branch)))]
-    : [], [activeProject, log.data])
-
-  const resetFilters = () => setFilters({ ...DEFAULT_LOG_FILTERS, project: contextProject ?? 'all' })
-  const openDetail = (event: LogEvent) => {
-    setDetail(event)
-    setDetailOpen(true)
+  /** There may be records of projects that were deleted since. */
+  const recorded = useMemo(() => [...(read?.items ?? []).flatMap(({ projectKey }) => projectKey ?? []), ...(project ? [project] : [])], [read, project])
+  const narrowed = kind !== 'all' || span !== 'all' || needle !== ''
+  const clear = () => { setKind('all'); setSpan('all'); setOrder('newest'); setQuery('') }
+  const openVersion = (entry: ActivityEntry) => {
+    const target = projectOf(entry), { commitId } = entry
+    return target && commitId ? () => onOpenCommit(target, entry.branch ?? undefined, commitId) : null
   }
-  const filtersActive = filters.search !== ''
-    || filters.timeRange !== 'all'
-    || filters.category !== 'all'
-    || filters.sort !== 'newest'
-    || (!contextProject && filters.project !== 'all')
-  const hasBanners = bridge.state === 'reconnecting'
-    || Boolean(log.data && log.error)
-    || Boolean(log.data && log.data.errors.length > 0)
-    || log.atHostLimit
+  const isWhole = !!log && reachesBack(log, since)
+  const end = log && !isWhole && <LogEnd reader={reader} />
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+    <div {...scroller} className="min-h-0 min-w-0 flex-1 overflow-y-auto">
       <PageHeader
-        size="lg"
+        sticky
         width="max-w-none"
-        className="shrink-0"
         title={t('LayerFS Log')}
-        description={t('Records project activity, workspace operations, and version changes.')}
+        carry="title:log"
+        back={back}
         badges={
           <>
-            <Badge variant="outline" className="max-w-64 font-normal text-muted-foreground" title={activeProject ?? t('All projects')}>
-              <FolderClosed aria-hidden="true" /><span className="truncate">{activeProject ? projectLabel(activeProject) : t('All projects')}</span>
-            </Badge>
-            {activeProject && recordedBranches.length === 1 && (
-              <Badge variant="outline" className="max-w-56 font-normal text-muted-foreground" title={t('Branch represented in loaded log records')}>
-                <GitBranch aria-hidden="true" /><span className="truncate font-mono">{recordedBranches[0]}</span>
-              </Badge>
+            {project && (
+              <button type="button" data-carry={`title:${project}`} title={project} onClick={() => onOpenProject(project)} className="max-w-64 truncate rounded-md text-sm font-medium outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-ring">
+                {projectRef(project).name}
+              </button>
             )}
-            {activeProject && recordedBranches.length > 1 && (
-              <Badge variant="outline" className="font-normal text-muted-foreground">
-                <GitBranch aria-hidden="true" />{t('{count} recorded Branches', { count: recordedBranches.length })}
-              </Badge>
-            )}
+            {/* A span that was read to its beginning is all there; and the oldest first, the count stands over them already. */}
+            {(since === null || !isWhole) && !(order === 'oldest' && end) && <LogCount log={log} searched={narrowed} />}
           </>
         }
+        actions={
+          <div className="flex items-center gap-3">
+            <SearchField label={t('Search records')} value={query} onChange={setQuery} className="w-56" />
+            <ViewMenu
+              label={t('Filters and order')}
+              narrowed={!!project || kind !== 'all' || span !== 'all' || order !== 'newest'}
+              parts={[
+                { label: t('Project'), value: project ?? EVERY_PROJECT, options: [{ value: EVERY_PROJECT, label: 'All projects' }, ...projectChoices(projects.data, recorded).map((choice) => ({ ...choice, named: true }))], onChange: (value) => onProject(value === EVERY_PROJECT ? undefined : value) },
+                { label: t('Time'), value: span, options: SPANS, onChange: (value) => setSpan(value as LogSpan) },
+                { label: t('Type'), value: kind, options: KINDS, onChange: (value) => setKind(value as LogKind | 'all') },
+                { label: t('Order'), value: order, options: ORDERS, onChange: (value) => setOrder(value as LogOrder) },
+              ]}
+              loading={loading}
+              onRefresh={again}
+              onClear={narrowed || order !== 'newest' ? clear : undefined}
+            />
+          </div>
+        }
       />
-
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="flex min-w-0 flex-col gap-4 px-6 pt-2 pb-8 @min-[56rem]/workspace:px-8">
-          {hasBanners && (
-            <div className="flex min-w-0 flex-col gap-2">
-              {bridge.state === 'reconnecting' && <AsyncBanner kind="reconnecting" />}
-              {log.data && log.error && <AsyncBanner kind="stale" detail={log.error.message} action={<Button variant="outline" size="sm" onClick={log.reload}>{t('Retry')}</Button>} />}
-              {log.data && log.data.errors.length > 0 && <AsyncBanner kind="partial" detail={log.data.errors.slice(0, 3).join(' · ')} />}
-              {log.atHostLimit && (
-                <Alert className="rounded-xl font-sans">
-                  <TriangleAlert aria-hidden="true" />
-                  <AlertDescription className="font-sans text-sm leading-relaxed">
-                    {t('The Host journal read limit has been reached. Narrow the project filter to read a smaller history; local filters only refine records already loaded.')}
-                  </AlertDescription>
-                </Alert>
-              )}
-            </div>
-          )}
-
-          <Card className="gap-0 py-0">
-            <CardHeader className="gap-3 border-b px-4 py-3.5 @min-[56rem]/workspace:px-5">
-              <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
-                <CardTitle className="flex min-w-0 items-center gap-2">
-                  <ScrollText aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-                  <span>{t('Operation timeline')}</span>
-                  {log.data && <Badge variant="secondary" className="font-normal tabular-nums">{events.length}</Badge>}
-                </CardTitle>
-                {log.data && (
-                  <span className="text-sm text-muted-foreground tabular-nums">
-                    {t('{loaded} loaded of {total} Host records', { loaded: log.data.events.length, total: log.data.total })}
-                  </span>
-                )}
-              </div>
-              <LogToolbar
-                filters={filters}
-                projects={projects}
-                projectLocked={Boolean(contextProject)}
-                loading={log.loading}
-                onChange={(patch) => setFilters((current) => ({ ...current, ...patch }))}
-                onRefresh={() => { log.reload(); catalog.reload() }}
-                onReset={resetFilters}
-              />
-            </CardHeader>
-
-            {!log.data && log.error ? (
-              <CardContent className="p-4"><LoadError error={log.error} what={t('LayerFS Log')} onRetry={log.reload} /></CardContent>
-            ) : !log.data ? (
-              <CardContent className="p-0"><Loading label={t('Reading LayerFS Log…')} /></CardContent>
-            ) : events.length === 0 ? (
-              <CardContent className="p-4">
-                <Empty
-                  icon={History}
-                  className="rounded-none bg-transparent ring-0"
-                  title={filtersActive ? t('No log events match these filters') : t('No operations recorded yet')}
-                  action={filtersActive ? <Button variant="outline" size="sm" onClick={resetFilters}>{t('Reset filters')}</Button> : undefined}
-                >
-                  {filtersActive
-                    ? t('Clear a filter or broaden the search. Unknown outcomes are never counted as success.')
-                    : t('LayerFS operations with saved Session journal records will appear here.')}
-                </Empty>
-              </CardContent>
-            ) : (
-              <CardContent className="p-0">
-                <LogTimeline
-                  events={events}
-                  onSelect={openDetail}
-                  onOpenProject={onOpenProject}
-                  onOpenSession={onOpenSession}
-                  onOpenCommit={onOpenCommit}
-                  onOpenWorkspace={onOpenWorkspace}
-                />
-              </CardContent>
-            )}
-
-            {log.data && log.hasMore && (
-              <CardContent className="flex justify-center border-t bg-muted/20 px-4 py-3">
-                <Button type="button" variant="outline" size="sm" className="h-8" disabled={log.loading} onClick={log.loadMore}>
-                  {log.loading ? t('Loading…') : t('Load more records')}
-                </Button>
-              </CardContent>
-            )}
-          </Card>
-        </div>
+      <div className="mx-auto flex w-full min-w-0 max-w-none flex-col gap-8 px-8 pt-2 pb-12 @min-[56rem]/workspace:px-12">
+        <HostNotice shown={!!read} />
+        {log && error && <AsyncBanner kind="stale" detail={error.message} action={<Button variant="outline" size="sm" onClick={again}>{t('Retry')}</Button>} />}
+        <LogChanged reader={reader} />
+        {log && log.facts.errors.length > 0 && <AsyncBanner kind="partial" detail={log.facts.errors.slice(0, 3).join(' · ')} />}
+        {/* What was not read yet is older: it stands where the oldest are. */}
+        {order === 'oldest' && end}
+        {!read || (!log && days.length === 0) ? (
+          error ? <LoadError error={error} what={t('LayerFS Log')} onRetry={again} retrying={loading} /> : <Loading label={t('Reading the log…')} />
+        ) : days.length === 0 ? (
+          <Empty
+            icon={DocText}
+            title={t(end ? 'None in what was read so far' : narrowed ? 'No records match these filters' : 'No operations recorded yet')}
+            action={narrowed
+              ? <Button variant="outline" size="sm" onClick={clear}>{t('Clear filters')}</Button>
+              : project && <Button variant="outline" size="sm" onClick={() => onProject(undefined)}>{t('Show all projects')}</Button>}
+          />
+        ) : (
+          <ActivityLog exact groups={days} heading={(day) => dayWords(day.entries[0].at)} time="clock" hide={{ project: !!project }} onOpenSession={onOpenSession} openVersion={openVersion} />
+        )}
+        {order === 'newest' && end}
       </div>
-
-      <LogDetailPanel
-        event={activeDetail}
-        open={detailOpen}
-        onOpenChange={setDetailOpen}
-        onOpenProject={onOpenProject}
-        onOpenSession={onOpenSession}
-        onOpenCommit={onOpenCommit}
-        onOpenWorkspace={onOpenWorkspace}
-      />
     </div>
   )
 }
