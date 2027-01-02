@@ -7,8 +7,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import type { NavId, Selection } from '@/components/app-sidebar'
 
-/** Where a project tab opens: its own tab (history, files, …) and branch; on Storage, `focus` is a row to scroll to (see go.ts). */
-export type ProjectLocation = { tab?: string; branch?: string; focus?: string; commit?: string }
+/** Where a project tab opens: its own tab (history, files, …) and branch; on Storage, `focus` is a row to scroll to (see go.ts). The LayerFS Log and Sandbox / Workspace are about a `project`, and the latter about a `workspace` in it. */
+export type ProjectLocation = { tab?: string; branch?: string; focus?: string; commit?: string; project?: string; workspace?: string }
 
 /** A place a tab showed, to go Back or Forward to; `label` names it. */
 export type TabPlace = { selected: Selection; location?: ProjectLocation; label?: string }
@@ -31,7 +31,7 @@ interface TabsState {
 const STORAGE_KEY = 'connect.tabs'
 const CLOSED_KEPT = 20
 const HISTORY_KEPT = 30
-const NAV_IDS: NavId[] = ['projects', 'storage', 'activity', 'settings']
+const NAV_IDS: NavId[] = ['projects', 'storage', 'activity', 'log', 'sandbox', 'settings']
 
 let counter = 0
 const newId = () => `t${Date.now().toString(36)}${(counter++).toString(36)}`

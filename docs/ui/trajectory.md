@@ -19,8 +19,8 @@ Legend file paths are relative to `src/renderer/src/`; sample names and values i
 
 | [n] | Component | file:line | one line |
 |---|---|---|---|
-| [1] | SearchField, ViewMenu, Import session | components/projects/trajectory-tab.tsx:73 | Caller, Operation kind, Outcome and Refresh in one menu; beside it how much of the log is read, unless that is all of it |
-| [2] | ActivityLog | components/projects/trajectory-tab.tsx:112 | One group per Session (`bySession`, data/activity.ts:56), the one with the newest step first; its title stays beside its lines and opens the Session |
+| [1] | SearchField, ViewMenu, Import session | components/projects/trajectory-tab.tsx:75 | Caller, Operation kind, Outcome and Refresh in one menu; beside it how much of the log is read, unless that is all of it |
+| [2] | ActivityLog | components/projects/trajectory-tab.tsx:114 | One group per Session (`bySession`, data/activity.ts:62), the one with the newest step first; its title stays beside its lines and opens the Session |
 
 - The lines are Activity's (see `cli-activity.md`): they open in place to the version, its attribution, the turn, the tool call and the files. The project and the Session are left out, and a Branch is named only where it changes.
 - Steps without a Session stand under `No Session`.

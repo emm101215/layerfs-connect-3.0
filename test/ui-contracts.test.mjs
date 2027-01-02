@@ -86,6 +86,8 @@ test('pages rendered inside App <main> use flex-1 height chain rather than h-svh
     'projects/project-view.tsx',
     'projects/projects-home.tsx',
     'activity/activity-page.tsx',
+    'log/layerfs-log-page.tsx',
+    'sandbox/sandbox-workspace-page.tsx',
     'storage/storage-page.tsx',
     'sessions/session-page.tsx',
     'settings/settings-page.tsx',
@@ -126,6 +128,8 @@ test('mx-auto max-width containers stretch w-full and align PageHeader gutters b
     'sessions/session-page.tsx',
     'projects/projects-home.tsx',
     'activity/activity-page.tsx',
+    'log/layerfs-log-page.tsx',
+    'sandbox/sandbox-workspace-page.tsx',
     'settings/settings-page.tsx',
   ]
   for (const rel of headerBodyFiles) {
@@ -240,9 +244,8 @@ test('the coding agent harness, Chat page, model settings and machine/backup API
   for (const forbidden of ["id: 'chat'", "id: 'machines'", 'New chat', 'Recent sessions', 'Agents idle', 'AgentSessionSummary', 'StorageActivityLine']) {
     assert.equal(sidebar.includes(forbidden), false, `sidebar does not contain ${forbidden}`)
   }
-  for (const wanted of ["id: 'projects'", "id: 'storage'", "id: 'activity'", "id: 'settings'"]) {
-    assert.ok(sidebar.includes(wanted), `sidebar keeps ${wanted}`)
-  }
+  const order = ['projects', 'storage', 'activity', 'log', 'sandbox', 'settings'].map((id) => sidebar.indexOf(`{ id: '${id}'`))
+  assert.ok(order.every((at, i) => at > (order[i - 1] ?? 0)), 'sidebar has its pages in their order')
   const app = readFileSync(join(root, 'src/renderer/src/App.tsx'), 'utf8')
   assert.equal(app.includes('ChatHome') || app.includes('SettingsDialog') || app.includes('agent-client'), false)
   const main = readFileSync(join(root, 'host/main.js'), 'utf8')
@@ -315,7 +318,7 @@ test('Select popovers, table cells and compact attribution stay contained and cl
 
 test('pages list things as lines that open in place, with no tables, framed panels or status pills', () => {
   const readComponent = (rel) => readFileSync(join(componentsDir, rel), 'utf8')
-  const pages = ['activity/activity-page.tsx', 'projects/home/project-list.tsx', 'projects/trajectory-tab.tsx', 'projects/workspaces-tab.tsx', 'sessions/session-page.tsx', 'storage/storage-page.tsx', 'storage/store-page.tsx']
+  const pages = ['activity/activity-log.tsx', 'activity/activity-page.tsx', 'log/layerfs-log-page.tsx', 'sandbox/mount-list.tsx', 'sandbox/sandbox-workspace-page.tsx', 'sandbox/terminal.tsx', 'projects/home/project-list.tsx', 'projects/trajectory-tab.tsx', 'projects/workspaces-tab.tsx', 'sessions/session-page.tsx', 'storage/storage-page.tsx', 'storage/store-page.tsx']
   for (const rel of pages) {
     const src = readComponent(rel)
     assert.equal(src.includes('components/ui/table'), false, `${rel} lists lines, not a table`)
@@ -333,4 +336,26 @@ test('the project page is read again by itself; what LayerFS refused on its tabs
     assert.match(props, /asks=\{asks\}/, `${tab} hears when the reader asks`)
     assert.doesNotMatch(props, /revision|tick/, `${tab} does not hear the poll`)
   }
+})
+
+test('the terminal makes nothing up, hears Ctrl+C while something runs, and ends no mount by itself', () => {
+  const readRenderer = (rel) => readFileSync(join(root, 'src/renderer/src', rel), 'utf8')
+  const terminal = readRenderer('components/sandbox/terminal.tsx')
+  const [prompt] = terminal.match(/<Textarea[\s\S]*?\/>/)
+  assert.match(prompt, /readOnly=\{running !== null\}/)
+  assert.doesNotMatch(prompt, /disabled/, 'a disabled field hears no key')
+  assert.doesNotMatch(readRenderer('tokens.css') + readRenderer('styles.css'), /--terminal-/, 'it is one of the surfaces there are')
+  // Whoever asks LayerFS for anything here does so through the reads and the question they share with the Workspaces tab.
+  for (const rel of ['components/sandbox/terminal.tsx', 'components/sandbox/mount-list.tsx', 'components/sandbox/sandbox-workspace-page.tsx', 'host/use-terminal.ts', 'host/terminal-adapter.ts', 'data/terminal.ts'])
+    assert.doesNotMatch(readRenderer(rel), /@\/host\/client|\bfetch\(/, `${rel} sends nothing itself`)
+  assert.match(readRenderer('components/sandbox/sandbox-workspace-page.tsx'), /<EndMount\s/)
+  for (const supported of ['executionSupported', 'interruptSupported']) assert.match(readRenderer('host/terminal-adapter.ts'), new RegExp(`${supported} = false`))
+})
+
+test('a record is shown by its own fields wherever it is shown whole', () => {
+  for (const file of walk(componentsDir)) {
+    const src = readFileSync(file, 'utf8')
+    for (const [, of] of src.matchAll(/JSON\.stringify\(([^,)]*record[^,)]*\)?)/gi)) assert.match(of, /^recordOf\(/, `${relative(root, file)} leaves out what a Host may have added`)
+  }
+  assert.match(readFileSync(join(componentsDir, 'activity/activity-log.tsx'), 'utf8'), /JSON\.stringify\(recordOf\(record\), null, 2\)/)
 })

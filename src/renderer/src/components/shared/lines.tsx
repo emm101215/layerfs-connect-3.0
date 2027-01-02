@@ -4,7 +4,7 @@
 import { createContext, Fragment, type ReactNode, type Ref, useContext, useId } from 'react'
 
 import { Collapse } from '@/components/motion/collapse'
-import type { FactItem } from '@/components/shared/facts-button'
+import { type FactItem, saidOf } from '@/components/shared/facts-button'
 import { useKept } from '@/lib/use-kept'
 import { cn } from '@/lib/utils'
 
@@ -57,7 +57,8 @@ export function Line({ id: line, columns, children, details, inset }: LineProps)
   const [open, setOpen] = useKept(`line:${line}`, false)
   return (
     <LineContext value={{ id, open, toggle: () => setOpen(!open) }}>
-      <li data-flip={line} className={cn('reveal-host min-w-0 rounded-2xl transition-colors hover:bg-surface-soft', open && 'bg-surface-soft')}>
+      {/* A log holds thousands of these. A closed one that is out of sight is not laid out, so that another opens as smoothly as in a short list; an open one is, for its height is its own. */}
+      <li data-flip={line} className={cn('reveal-host min-w-0 rounded-2xl transition-colors hover:bg-surface-soft', open ? 'bg-surface-soft' : '[contain-intrinsic-block-size:auto_2.75rem] [content-visibility:auto]')}>
         <div className={cn('relative grid min-h-11 items-center gap-x-6 px-4', columns)}>{children}</div>
         {details !== undefined && (
           <Collapse open={open} id={id} appear={false}>
@@ -96,11 +97,11 @@ export function LineName({ children, className, title, onGo }: LineNameProps) {
   )
 }
 
-/** What is known, in two columns where there is room: a fact with nothing to say is left out. */
+/** What is known, in two columns where there is room. */
 export function LineFacts({ facts }: { facts: readonly FactItem[] }) {
   return (
     <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-6 gap-y-2 @min-[52rem]/lines:grid-cols-[max-content_minmax(0,1fr)_max-content_minmax(0,1fr)]">
-      {facts.filter(({ value }) => value !== null && value !== undefined && value !== false && value !== '').map((fact) => (
+      {saidOf(facts).map((fact) => (
         <Fragment key={fact.label}>
           <dt className="text-muted-foreground">{fact.label}</dt>
           <dd className="min-w-0 [overflow-wrap:anywhere] *:align-top">{fact.value}</dd>

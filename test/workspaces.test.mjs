@@ -32,6 +32,8 @@ class Refused extends Error {
   constructor(code, message, status = 409) { super(message); Object.assign(this, { code, status }) }
 }
 
+/** Requests the Host did not answer yet. */
+let onTheirWay = 0
 globalThis.window = {
   location: { hash: '' },
   connect: {
@@ -47,8 +49,8 @@ globalThis.window = {
           return { ok: false, error: { code: error.code, message: error.message, status: error.status, detail: null } }
         }
       }
-      const reply = await fetch(base + path, { method, headers: { authorization: 'Bearer t' } })
-      const body = await reply.json()
+      onTheirWay++
+      const [reply, body] = await fetch(base + path, { method, headers: { authorization: 'Bearer t' } }).then(async (reply) => [reply, await reply.json()]).finally(() => { onTheirWay-- })
       return reply.ok ? { ok: true, status: reply.status, data: body } : { ok: false, error: { code: body.code, message: body.message, status: reply.status, detail: body.detail } }
     },
     onEvent: () => () => {},
@@ -89,7 +91,8 @@ const idOf = (handle) => rowOf(handle).id
 const offered = (handle) => Object.entries(rowOf(handle).may).filter(([, may]) => may).map(([what]) => what)
 const nothingMounted = () => now().sandboxes.every(mounts.isEmpty)
 const later = () => { let resolve, reject; const promise = new Promise((a, b) => { resolve = a; reject = b }); return { promise, resolve, reject } }
-const settle = () => new Promise((done) => setTimeout(done, 20))
+/** Until all that can be answered was: the first request of a run may take longer than all others. */
+const settle = async () => { do await new Promise((done) => setTimeout(done, 20)); while (onTheirWay > 0) }
 /** Rows as a newer Host gives them, in place of this one's. */
 const list = (...rows) => { answers[`GET /api/projects/${key}/sandboxes`] = rows.map((row) => ({ id: row.name, state: 'running', op: null, route: 'winfsp', machine: 'native', image: null, project: key, unread: true, workspaces: [], ...row })) }
 const detail = (name, rows, more = {}) => ({ id: name, name, state: 'running', op: null, route: 'winfsp', machine: 'native', image: null, project: key, created: 1, runtimeId: 'r1', unread: false, workspaces: rows, ...more })

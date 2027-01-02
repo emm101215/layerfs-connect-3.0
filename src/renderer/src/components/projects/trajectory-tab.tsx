@@ -6,7 +6,7 @@ import { FolderMove, Hierarchy3 } from '@/components/icons'
 import { ActivityLog } from '@/components/activity/activity-log'
 import { OUTCOMES } from '@/components/activity/activity-page'
 import { LogChanged, LogCount, LogEnd } from '@/components/activity/log-state'
-import { journalLog, ownEntry } from '@/components/activity/read'
+import { entryAmong, journalLog } from '@/components/activity/read'
 import { SearchField } from '@/components/projects/history/parts'
 import { AsyncBanner, Empty, LoadError, Loading } from '@/components/projects/states'
 import { ImportSessionDialog } from '@/components/sessions/import-session-dialog'
@@ -14,6 +14,7 @@ import { ViewMenu } from '@/components/shared/view-menu'
 import { Button } from '@/components/ui/button'
 import { bySession, type EntryGroup, entryMatches } from '@/data/activity'
 import { useLog } from '@/host/use-log'
+import { useImportedSessions } from '@/host/use-session-records'
 import { useI18n } from '@/i18n'
 import { useKept } from '@/lib/use-kept'
 
@@ -51,7 +52,8 @@ export function TrajectoryTab({ project, onOpenSession, onOpenCommit }: Trajecto
   const asked = (value: string) => (value === 'all' ? undefined : value)
   const reader = useLog(journalLog({ project, limit: 300, outcome: asked(outcome), caller: asked(caller), category: asked(category) }), 8000)
   const { log, error } = reader
-  const entries = useMemo(() => log?.items.map(ownEntry) ?? [], [log?.items, locale])
+  const imported = useImportedSessions()
+  const entries = useMemo(() => log?.items.map(entryAmong(imported)) ?? [], [log?.items, imported, locale])
   const needle = query.trim().toLowerCase()
   const sessions = useMemo(() => bySession(entries.filter((entry) => entryMatches(entry, needle))), [entries, needle])
   const narrowed = [outcome, caller, category].some((value) => value !== 'all')

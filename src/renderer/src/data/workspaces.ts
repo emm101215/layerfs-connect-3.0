@@ -40,6 +40,18 @@ export function addressOf(ws: WorkspaceInfo): string | null {
   return handle && IN_PATH.test(handle) && !DRIVE.test(handle) ? handle : null
 }
 
+/** What a link names it by: its own reference where it has one. */
+export const referenceOf = (ws: WorkspaceInfo): string => ws.workspaceRef || handleOf(ws)
+
+/** Those that go by a name, looked for from the one that tells them apart best to the one that tells them apart least. More than one is no answer. */
+export function mountsCalled<Mount>(mounts: readonly Mount[], name: string, of: (mount: Mount) => WorkspaceInfo): Mount[] {
+  for (const by of [(ws: WorkspaceInfo) => ws.workspaceRef, handleOf, (ws: WorkspaceInfo) => ws.path, (ws: WorkspaceInfo) => ws.name]) {
+    const found = mounts.filter((mount) => by(of(mount)) === name)
+    if (found.length > 0) return found
+  }
+  return []
+}
+
 // ---------- what is mounted in a Sandbox ----------
 
 /** An operation on it was started and nobody knows how it ended: something may be mounted that it does not list. */

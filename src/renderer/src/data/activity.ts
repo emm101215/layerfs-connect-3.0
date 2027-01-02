@@ -1,5 +1,6 @@
 // What LayerFS was asked to do, one entry per recorded operation, and how a log groups them.
 import type { AttributionType, ConnectSource } from '@shared/connect-contracts'
+import type { JournalRow } from '@shared/connect-data'
 
 export interface ActivityEntry {
   key: string
@@ -28,7 +29,12 @@ export interface ActivityEntry {
   exitCode: number | null
   /** Why the outcome could not be confirmed. */
   note?: string
+  /** The journal's own row, for one that comes from there. */
+  record?: JournalRow
 }
+
+/** The project an entry is about; null when it names none, or several. */
+export const projectOf = ({ project }: ActivityEntry): string | null => (project?.includes(', ') ? null : project)
 
 export interface EntryGroup {
   key: string

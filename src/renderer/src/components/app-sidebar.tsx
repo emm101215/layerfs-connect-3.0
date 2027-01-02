@@ -1,4 +1,4 @@
-import { Activity, ArrowsRotate, ChevronRight, Database, Folder4, Plus, Settings2, SidebarLeft, SidebarLeft2, Trash2 } from '@/components/icons'
+import { Activity, ArrowsRotate, ChevronRight, Database, DocText, Folder4, Plus, Settings2, SidebarLeft, SidebarLeft2, TerminalSquare, Trash2 } from '@/components/icons'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { projectKey, projectRef, type ProjectSummary } from '@shared/host-api'
 
@@ -28,7 +28,7 @@ import { useI18n } from '@/i18n'
 import { cn } from '@/lib/utils'
 import './app-shell.css'
 
-export type NavId = 'projects' | 'storage' | 'settings' | 'activity'
+export type NavId = 'projects' | 'storage' | 'settings' | 'activity' | 'log' | 'sandbox'
 export type Selection =
   | { kind: 'nav'; id: NavId }
   | { kind: 'project'; id: string }
@@ -39,6 +39,8 @@ export const NAV_ITEMS: { id: NavId; label: string; icon: typeof Folder4 }[] = [
   { id: 'projects', label: 'Projects', icon: Folder4 },
   { id: 'storage', label: 'Storage', icon: Database },
   { id: 'activity', label: 'Activity', icon: Activity },
+  { id: 'log', label: 'LayerFS Log', icon: DocText },
+  { id: 'sandbox', label: 'Sandbox / Workspace', icon: TerminalSquare },
   { id: 'settings', label: 'Settings', icon: Settings2 },
 ]
 

@@ -6,10 +6,12 @@ import { AppSidebar, type NavId, type Selection } from '@/components/app-sidebar
 import { ActivityPage } from '@/components/activity/activity-page'
 import { viewTransition } from '@/components/motion/view-transition'
 import { FirstUse } from '@/components/first-use'
+import { LayerFSLogPage } from '@/components/log/layerfs-log-page'
 import { DeleteProjectDialog } from '@/components/projects/delete-project-dialog'
 import { NewProjectDialog } from '@/components/projects/new-project-dialog'
 import { ProjectView } from '@/components/projects/project-view'
 import { ProjectsHome } from '@/components/projects/projects-home'
+import { SandboxWorkspacePage } from '@/components/sandbox/sandbox-workspace-page'
 import { SessionPage } from '@/components/sessions/session-page'
 import { SettingsPage } from '@/components/settings/settings-page'
 import { StoragePage } from '@/components/storage/storage-page'
@@ -33,6 +35,8 @@ const PAGE_LABELS: Record<NavId, string> = {
   storage: 'Storage',
   settings: 'Settings',
   activity: 'Activity',
+  log: 'LayerFS Log',
+  sandbox: 'Sandbox / Workspace',
 }
 
 const home = (): TabTarget => ({ selected: { kind: 'nav', id: 'projects' } })
@@ -53,8 +57,15 @@ function carriedBy(...places: (Pick<TabTarget, 'selected' | 'location'> | undefi
     if (!place) return []
     const { selected, location } = place
     const store = selected.kind === 'nav' && location?.focus ? [`store/${focusOf(location.focus)?.name}`] : []
-    return [selected.id, ...store]
+    return [selected.id, ...store, ...(location?.project ? [location.project] : [])]
   })
+}
+
+/** What the LayerFS Log or Sandbox / Workspace is about. A link may say either in `focus` too. */
+function aboutOf(location: ProjectLocation | undefined): { project?: string; workspace?: string } {
+  const focus = focusOf(location?.focus)
+  const focused = (kind: string) => (focus?.kind === kind ? focus.name : undefined)
+  return { project: location?.project ?? focused('project'), workspace: location?.workspace ?? focused('workspace') }
 }
 
 /** A project belongs to Projects; a Session, to the section it was opened from. */
@@ -151,9 +162,13 @@ export function App() {
     if (sameTarget(selected, target.selected) && !target.location) return
     viewTransition(() => tabs.open(target), { carry: carriedBy(tab, target) })
   }
-  const select = (next: Selection) =>
-    next.kind === 'nav' && next.id === 'storage' && page === 'storage' && tab.location?.focus ? openStore(null)
-      : open({ selected: next })
+  /** What these two pages were about when they were left: the sidebar leads back to that. */
+  const about = useRef<Partial<Record<NavId, ProjectLocation>>>({})
+  if (page === 'log' || page === 'sandbox') about.current[page] = tab.location
+  const select = (next: Selection) => {
+    if (next.kind !== 'nav' || next.id !== page) return open({ selected: next, location: next.kind === 'nav' ? about.current[next.id] : undefined })
+    if (page === 'storage' && tab.location?.focus) openStore(null)
+  }
   const openSession = (sessionId: string, title?: string) => open({ selected: { kind: 'session', id: sessionId, title } })
   const openProject = (id: string) => open({ selected: { kind: 'project', id }, location: { tab: 'history' } })
   const openProjectCommit = (project: string, branch: string | undefined, commitId: string) =>
@@ -166,8 +181,12 @@ export function App() {
 
   useEffect(() =>
     setGo((place) => {
-      if ('page' in place) open({ selected: { kind: 'nav', id: place.page }, ...(place.focus ? { location: { focus: place.focus } } : {}) })
-      else open({ selected: { kind: 'project', id: place.project }, ...(place.tab ? { location: { tab: place.tab } } : {}) })
+      if (!('page' in place)) return open({ selected: { kind: 'project', id: place.project }, ...(place.tab ? { location: { tab: place.tab } } : {}) })
+      if (place.page === 'storage') return open({ selected: { kind: 'nav', id: place.page }, ...(place.focus ? { location: { focus: place.focus } } : {}) })
+      const target: TabTarget = { selected: { kind: 'nav', id: place.page }, location: { project: place.project, workspace: place.workspace } }
+      if (page === place.page) return open(target)
+      // The name of what it is opened out of marks the way back (see linkedBack).
+      viewTransition(() => tabs.openHere(target, placeLabel(tab)), { carry: carriedBy(tab, target) })
     }),
   )
 
@@ -184,6 +203,11 @@ export function App() {
     cameFrom && backLabel && !(cameFrom.selected.kind === 'nav' && cameFrom.selected.id === board && !cameFrom.location?.focus)
       ? { label: backLabel, onBack: goBack, carry: `title:${cameFrom.selected.id}` }
       : undefined
+
+  /** These two are pages of the sidebar: they lead back only to what a link opened them out of. */
+  const linkedBack = (board: NavId) => (cameFrom?.label ? pageBack(board) : undefined)
+  const { project, workspace } = aboutOf(tab.location)
+  const place = (location: ProjectLocation) => tabs.updateLocation(tab.id, () => location)
 
   const openStore = (name: string | null) => {
     const carry = [...carriedBy(tab), 'storage', ...(name ? [`store/${name}`] : [])]
@@ -326,6 +350,30 @@ export function App() {
                 />
               )}
               {page === 'activity' && <ActivityPage key={tab.id} onOpenSession={openSession} onOpenCommit={openProjectCommit} />}
+              {page === 'log' && (
+                <LayerFSLogPage
+                  key={tab.id}
+                  projects={projects}
+                  project={project}
+                  onProject={(project) => place({ project })}
+                  onOpenProject={openProject}
+                  onOpenSession={openSession}
+                  onOpenCommit={openProjectCommit}
+                  back={linkedBack('log')}
+                />
+              )}
+              {page === 'sandbox' && (
+                <SandboxWorkspacePage
+                  key={tab.id}
+                  projects={projects}
+                  project={project}
+                  workspace={workspace}
+                  onPlace={(project, workspace) => place({ project, workspace })}
+                  onNewProject={() => setNewProjectOpen(true)}
+                  onOpenCommit={openProjectCommit}
+                  back={linkedBack('sandbox')}
+                />
+              )}
               {page === 'settings' && <SettingsPage back={pageBack('settings')} />}
             </TabErrorBoundary>
           </main>
@@ -344,6 +392,8 @@ export function App() {
           onDelete={async (key) => {
             await projects.remove(key)
             tabs.closeWhere((x) => x.selected.kind === 'project' && x.selected.id === key)
+            for (const left of ['log', 'sandbox'] as const) if (about.current[left]?.project === key) delete about.current[left]
+            if (project === key) place({})
           }}
         />
       )}

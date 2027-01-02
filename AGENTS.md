@@ -22,6 +22,8 @@ What stays is the dsh-layerfs style LayerFS management surface plus recorded ses
 Projects (create/open/delete/list/search/filter/group/sort/refresh), Project tabs (`History`, `Files`,
 `Trajectory`, `Workspaces`, `Activity`), Storage/Stores (push/pull/move, PostgreSQL connect, Doctor,
 job progress; no backup/restore), global Activity (`journal` + `cli` sources, `/api/cli-activity` read-only),
+LayerFS Log (the same Session journal as it was recorded), Sandbox / Workspace (a project's mounts and a
+terminal for the chosen one, which runs nothing while no Host has a terminal API),
 read-only Session detail with Commit attribution, import from project LayerFS session stores
 (`GET /api/sessions/portable`, `POST /api/sessions/import`, `ImportSessionDialog` on Trajectory), and
 Session journal persistence (`save` / `reconcile` metadata sync only, never agent execution).
@@ -66,7 +68,7 @@ imported `.ts` files in tests).
   `src/renderer/src/components/ui/` (shadcn primitives),
   `src/renderer/src/components/shared/` (lines, status words, facts and filter menus, dialogs, diff),
   `src/renderer/src/components/strata/` (stacks of plates),
-  feature folders (`projects/`, `sessions/`, `activity/`, `storage/`,
+  feature folders (`projects/`, `sessions/`, `activity/`, `log/`, `sandbox/`, `storage/`,
   `settings/`, `tabs/`, `motion/`; the coding agent `chat/` and `live/` folders were
   deleted), `src/renderer/src/tokens.css`,
   `src/renderer/src/styles.css`, `src/renderer/src/cindy-theme.css`, and
@@ -115,8 +117,9 @@ explicitly asks for desktop verification. Use the browser preview instead.
   vibrancy styling. Valid routes (`src/shared/hash-route.ts`) are `#/projects`
   (default when hash is empty or unparseable), `#/projects/<project>/<tab>/<branch>?commit=&focus=`,
   `#/sessions/<id>` (read-only Session record detail), `#/storage?focus=store:<name>`,
-  `#/activity` and `#/settings`. `#/chat`, `#chat`, `#/machines`, `#compute` and unknown
-  hashes parse to `null` and `App.tsx` canonicalizes the URL back to the current valid route.
+  `#/activity`, `#/log?project=<key>`, `#/sandbox?project=<key>&workspace=<name>` and
+  `#/settings`. `#/chat`, `#chat`, `#/machines`, `#compute` and unknown hashes parse to `null`
+  and `App.tsx` canonicalizes the URL back to the current valid route.
   There are no Machine, Chat or Backup/Restore/Bucket entry points; machine names on
   Stores/Workspaces are plain text, and machine targeting inside Push/Move pickers is a form
   field, not an entry. Legacy `#projects/...` hashes are also parsed by `src/shared/hash-route.ts`.
@@ -140,7 +143,7 @@ Run from the repository root:
 - Targeted renderer / contract / bridge unit tests (fast, platform independent):
 
   ```sh
-  node --test --test-timeout=60000 test/hash-route.test.mjs test/connect-contracts.test.mjs test/host-launch.test.mjs test/host-client-bridge.test.mjs test/job-progress.test.mjs test/ui-contracts.test.mjs test/strata.test.mjs test/glide.test.mjs test/activity-log.test.mjs test/i18n.test.mjs test/session-metrics.test.mjs test/session-journal-service.test.mjs test/desktop-host-startup.test.mjs test/saved-reads.test.mjs test/store-facts.test.mjs test/host-paging.test.mjs test/workspaces.test.mjs test/host-start.test.mjs test/attribution.test.mjs test/log-paging.test.mjs test/session-keeping.test.mjs
+  node --test --test-timeout=60000 test/hash-route.test.mjs test/connect-contracts.test.mjs test/host-launch.test.mjs test/host-client-bridge.test.mjs test/job-progress.test.mjs test/ui-contracts.test.mjs test/strata.test.mjs test/glide.test.mjs test/activity-log.test.mjs test/i18n.test.mjs test/session-metrics.test.mjs test/session-journal-service.test.mjs test/desktop-host-startup.test.mjs test/saved-reads.test.mjs test/store-facts.test.mjs test/host-paging.test.mjs test/workspaces.test.mjs test/host-start.test.mjs test/attribution.test.mjs test/log-paging.test.mjs test/session-keeping.test.mjs test/layerfs-log.test.mjs test/terminal.test.mjs
   ```
 
   `node --test` importing `.ts` prints `MODULE_TYPELESS_PACKAGE_JSON` on Node 24;
@@ -218,7 +221,7 @@ Run from the repository root:
   `aria-describedby` wired on Dialog/Sheet/AlertDialog. Body text contrast must
   meet WCAG AA (>= 4.5:1, >= 3:1 for large text).
 - Sidebar: an 88px rail of icons that opens to 260px (`docs/ui/shell.md`). `NAV_ITEMS` order is
-  `Projects, Storage, Activity, Settings`. `#sidebar-toggle` is the rail's logo button and
+  `Projects, Storage, Activity, LayerFS Log, Sandbox / Workspace, Settings`. `#sidebar-toggle` is the rail's logo button and
   `#sidebar-close` the open sidebar's; only one exists at a time. The rail is the default and the
   choice is kept in `connect.sidebar`, except below 1024px, where the sidebar opens over the page.
   There is no `New chat`, `Recent sessions`, `Agents idle`, `StorageActivityLine`, footer or
@@ -271,6 +274,13 @@ Run from the repository root:
   decided in `data/session-keeping.ts` and said in the menu. `portable` is no right to write: a `readOnly` copy, another
   owner, no project, no LayerFS CLI or a save under way switch both off, and `save-unknown` leaves only Reconcile.
   Covered by `test/session-keeping.test.mjs`.
+- LayerFS Log is `ActivityLog` with `exact`: LayerFS's own names, seconds, and the record inside the line. Activity has
+  the plain words. Of a record only its own fields are shown (`recordOf` in `data/log-record.ts`): never its
+  arguments, `original`, `env` or anything else a Host may add. Covered by `test/layerfs-log.test.mjs`.
+- Terminal: what runs a command is behind `TerminalAdapter` (`data/terminal.ts`), and `host/terminal-adapter.ts` is the
+  one place to put a real one. Until a Host has a terminal API a command is written down as `Not executed`; no output,
+  exit code or connection is made up. The page reads and ends mounts only through `host/use-mounts.ts` and `EndMount`,
+  and opens no other mount in place of one that was asked for. Covered by `test/terminal.test.mjs`.
 - Lists: everything that is not a stack is plain lines (`components/shared/lines.tsx`): `LineGroup`
   with its heading beside it, `Line` that opens in place or leads to a page, `LineFacts` for the
   rest. No tables, column headings, frames, pagination bars or detail Sheets for list items. A state

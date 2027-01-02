@@ -17,7 +17,8 @@ interface Place {
 
 /** For things that cross the page: they gather speed before they slow, so the eye can follow. */
 export const TRAVEL = 'cubic-bezier(0.4, 0, 0.1, 1)'
-const MOVE = { duration: 420, easing: TRAVEL }
+/** How an item goes to its new place. */
+export const MOVE = { duration: 420, easing: TRAVEL }
 
 /** How far an item is from its laid-out place right now, part-way through a move. */
 function offsetNow(el: HTMLElement): { x: number; y: number } {

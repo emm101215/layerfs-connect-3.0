@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { SessionRecordSummary } from '@shared/session-api'
 
 import { host, onHostEvent } from '@/host/client'
@@ -32,4 +32,10 @@ export function useSessionRecords(tick?: unknown) {
   useEffect(() => onReadable(reload), [reload])
 
   return { sessions, error, reload }
+}
+
+/** The Sessions that came from another installation, by id. An older Host says so of the Session, and not of what was done in it. */
+export function useImportedSessions(): ReadonlySet<string> {
+  const { sessions } = useSessionRecords()
+  return useMemo(() => new Set((sessions ?? []).filter(({ imported }) => imported).map(({ id }) => id)), [sessions])
 }

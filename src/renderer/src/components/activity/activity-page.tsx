@@ -5,7 +5,7 @@ import { AlertTriangle, Hierarchy3 } from '@/components/icons'
 
 import { ActivityLog } from '@/components/activity/activity-log'
 import { LogChanged, LogCount, LogEnd } from '@/components/activity/log-state'
-import { cliEntries, cliErrors, cliLog, journalLog, ownEntry } from '@/components/activity/read'
+import { cliEntries, cliErrors, cliLog, entryAmong, journalLog } from '@/components/activity/read'
 import { PageHeader } from '@/components/motion/page-header'
 import { SearchField } from '@/components/projects/history/parts'
 import { AsyncBanner, Empty, HostNotice, LoadError, Loading } from '@/components/projects/states'
@@ -13,9 +13,10 @@ import { normalizeOutcome } from '@/components/shared/outcome-badge'
 import { ViewMenu } from '@/components/shared/view-menu'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { type ActivityEntry, byDay, entryMatches } from '@/data/activity'
+import { type ActivityEntry, byDay, entryMatches, projectOf } from '@/data/activity'
 import { dayWords } from '@/data/format'
 import { useLog } from '@/host/use-log'
+import { useImportedSessions } from '@/host/use-session-records'
 import { useI18n } from '@/i18n'
 import { useKept, useKeptScroll } from '@/lib/use-kept'
 
@@ -62,7 +63,8 @@ export function ActivityPage({ project, embedded = false, onOpenSession, onOpenC
   const cli = useLog(source === 'cli' ? cliLog(project, origin) : null, FOLLOWED_MS)
   const reader = source === 'journal' ? journal : cli
   const rows = journal.log?.items, steps = cli.log?.items
-  const read = useMemo(() => rows?.map(ownEntry) ?? (steps && cliEntries(steps)), [rows, steps, locale])
+  const imported = useImportedSessions()
+  const read = useMemo(() => rows?.map(entryAmong(imported)) ?? (steps && cliEntries(steps)), [rows, steps, imported, locale])
   const unread = journal.log?.facts.errors ?? cliErrors(steps ?? [])
   const warning = cli.log?.facts.warning
 
@@ -79,7 +81,7 @@ export function ActivityPage({ project, embedded = false, onOpenSession, onOpenC
 
   const openVersion = (entry: ActivityEntry) => {
     // Several projects on one entry: which one holds the version is not known.
-    const target = project ?? (entry.project?.includes(', ') ? null : entry.project)
+    const target = project ?? projectOf(entry)
     const { commitId } = entry
     return target && commitId && onOpenCommit ? () => onOpenCommit(target, entry.branch ?? undefined, commitId) : null
   }

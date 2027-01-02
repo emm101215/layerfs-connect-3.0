@@ -36,9 +36,18 @@ test('serializeHash round-trips branches containing slashes and encoded project 
   assert.deepEqual(parseHash(serializeHash({ selected: { kind: 'nav', id: 'settings' } })), { selected: { kind: 'nav', id: 'settings' } })
 })
 
-test('the four kept navigation routes round-trip through serializeHash', () => {
-  for (const id of ['projects', 'storage', 'activity', 'settings']) {
+test('navigation routes and project-scoped module context round-trip through serializeHash', () => {
+  for (const id of ['projects', 'storage', 'activity', 'log', 'sandbox', 'settings']) {
     assert.deepEqual(parseHash(serializeHash({ selected: { kind: 'nav', id } })), { selected: { kind: 'nav', id } })
   }
   assert.equal(serializeHash({ selected: { kind: 'nav', id: 'projects' } }), '#/projects')
+  const sandbox = {
+    selected: { kind: 'nav', id: 'sandbox' },
+    location: { project: 'team/shop', workspace: 'box:/workspaces/review' },
+  }
+  assert.deepEqual(parseHash(serializeHash(sandbox)), sandbox)
+  assert.deepEqual(parseHash('#/log?project=team%2Fshop'), {
+    selected: { kind: 'nav', id: 'log' },
+    location: { project: 'team/shop' },
+  })
 })

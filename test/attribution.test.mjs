@@ -5,7 +5,7 @@ import test from 'node:test'
 
 import { load } from './support/renderer.mjs'
 
-const { journalEntry } = await load('@/components/activity/read')
+const { entryAmong, journalEntry } = await load('@/components/activity/read')
 const { sessionVersions } = await load('@/components/sessions/session-versions')
 const { producersOf } = await load('@/components/projects/history/use-version-links')
 
@@ -113,4 +113,13 @@ test('what it rests on is said in words, and that the first receipt named no ver
   for (const type of TYPES) for (const line of journalEntry(rowOf('s', SAMPLES[type])).attribution.evidence)
     assert.doesNotMatch(line, /invocation-identity|commit-id|layerfs-call-log|legacy-receipt|manual-binding/)
   assert.ok(!journalEntry(rowOf('s', SAMPLES.direct)).attribution.evidence.some((line) => line.startsWith('The first receipt')))
+})
+
+test('in a log of many Sessions an older Host does not say which came from another installation: the list of Sessions does', () => {
+  const entryOf = entryAmong(new Set(['there']))
+  const typeOf = (session, more) => entryOf(rowOf(session, more)).attribution.type
+  assert.deepEqual([typeOf('here'), typeOf('there')], ['direct', 'imported'])
+  assert.equal(typeOf('there', SAMPLES.direct), 'direct', 'what the Host says itself stands')
+  const row = rowOf('there')
+  assert.equal(entryOf(row), entryAmong(new Set(['there']))(row), 'its line is not drawn again when the list was read anew')
 })

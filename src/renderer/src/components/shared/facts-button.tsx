@@ -10,6 +10,9 @@ export interface FactItem {
   value: ReactNode
 }
 
+/** Those that say something: a fact with nothing to say is left out. */
+export const saidOf = (facts: readonly FactItem[]) => facts.filter(({ value }) => value !== null && value !== undefined && value !== false && value !== '')
+
 export function FactsButton({ label, facts }: { label: string; facts: readonly FactItem[] }) {
   return (
     <Popover>
@@ -20,7 +23,7 @@ export function FactsButton({ label, facts }: { label: string; facts: readonly F
       </PopoverTrigger>
       <PopoverContent align="end" aria-label={label} className="w-80 p-6">
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-3 text-sm">
-          {facts.map((fact) => (
+          {saidOf(facts).map((fact) => (
             <Fragment key={fact.label}>
               <dt className="text-muted-foreground">{fact.label}</dt>
               <dd className="min-w-0 [overflow-wrap:anywhere]">{fact.value}</dd>

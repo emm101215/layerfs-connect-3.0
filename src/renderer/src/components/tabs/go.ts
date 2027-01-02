@@ -5,7 +5,10 @@
 // scrolls to and marks once.
 import { useEffect } from 'react'
 
-export type GoPlace = { page: 'storage'; focus?: string } | { project: string; tab?: string }
+export type GoPlace =
+  | { page: 'storage'; focus?: string }
+  | { page: 'log' | 'sandbox'; project: string; workspace?: string }
+  | { project: string; tab?: string }
 type Handler = (place: GoPlace) => void
 
 let handler: Handler | null = null
@@ -29,6 +32,10 @@ export const go = {
   store: (name: string) => handler?.({ page: 'storage', focus: focus('store', name) }),
   /** A project's page, at one of its tabs (`sandboxes`, `storage`, …). */
   project: (key: string, tab?: string) => handler?.({ project: key, tab }),
+  /** What was recorded for a project. */
+  log: (project: string) => handler?.({ page: 'log', project }),
+  /** A project's Sandboxes, and the terminal of the mount that goes by `workspace` (see mountsCalled). */
+  sandbox: (project: string, workspace?: string) => handler?.({ page: 'sandbox', project, workspace }),
   get ready() {
     return handler !== null
   },

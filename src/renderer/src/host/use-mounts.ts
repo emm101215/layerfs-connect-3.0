@@ -92,6 +92,9 @@ const listedState = (sandbox: SandboxInfo): SandboxState =>
 /** Nothing is mounted in it, and it said so itself. */
 export const isEmpty = ({ sandbox, mounts, error }: SandboxState): boolean => mounts?.length === 0 && !error && !isUnsettled(sandbox)
 
+/** It is being asked what is mounted in it, and never said so before. */
+export const isFirstRead = ({ mounts, reading, error }: SandboxState): boolean => reading && !error && mounts === null
+
 /** The Sandboxes in a project's own answer, which asks none of them, with what is mounted in each as it said when it was last asked. */
 export const knownOf = (listed: readonly SandboxInfo[], asked: Mounts | undefined): SandboxState[] =>
   listed.filter(isOpen).map((sandbox) => {
@@ -152,6 +155,17 @@ export function rowsOf(mounts: Mounts): MountRow[] {
     return here
   })
   return [...rows, ...ended.filter(({ in: of }) => !states.some((state) => state.key === of.key)).map(({ in: of, ws, error }) => endedRow({ ...of, reading: false }, ws, error, false))]
+}
+
+/** The first one in the list, as soon as every Sandbox before it said what is mounted in it: which of them answers first does not matter. */
+export function firstRow(mounts: Mounts): MountRow | undefined {
+  const rows = rowsOf(mounts)
+  for (const state of mounts.sandboxes ?? []) {
+    if (isFirstRead(state)) return undefined
+    const row = rows.find((row) => row.in.key === state.key)
+    if (row) return row
+  }
+  return rows[0]
 }
 
 /** A mount that is listed and did not end. */

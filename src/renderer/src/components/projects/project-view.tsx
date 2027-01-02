@@ -2,11 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import {
   AlertTriangle,
   ArrowsRotate,
+  DocText,
   HelpCircle,
   LinkOff,
   MoreH,
   PowerOff,
   ShieldAlert,
+  TerminalSquare,
   Trash2,
 } from '@/components/icons'
 import { projectLabel, type ProjectState, type ProjectSummary } from '@shared/host-api'
@@ -296,9 +298,14 @@ export function ProjectView({
                   <MoreH data-icon="inline-start" />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-52">
+              <DropdownMenuContent align="end" className="w-60">
                 <DropdownMenuGroup>
-                  <DropdownMenuItem disabled={state.loading} onSelect={() => { refresh(); setAsks((value) => value + 1) }}>{t('Refresh')}</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => go.log(project)}><DocText aria-hidden="true" />{t('Open LayerFS Log')}</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => go.sandbox(project)}><TerminalSquare aria-hidden="true" />{t('Open Sandbox / Workspace')}</DropdownMenuItem>
+                </DropdownMenuGroup>
+                <DropdownMenuSeparator />
+                <DropdownMenuGroup>
+                  <DropdownMenuItem disabled={state.loading} onSelect={() => { refresh(); setAsks((value) => value + 1) }}><ArrowsRotate aria-hidden="true" />{t('Refresh')}</DropdownMenuItem>
                 </DropdownMenuGroup>
                 {onDeleteProject && (
                   <>

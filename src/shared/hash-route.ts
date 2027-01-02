@@ -1,4 +1,4 @@
-export type RouteNavId = 'projects' | 'storage' | 'settings' | 'activity'
+export type RouteNavId = 'projects' | 'storage' | 'settings' | 'activity' | 'log' | 'sandbox'
 
 export type RouteSelection =
   | { kind: 'nav'; id: RouteNavId }
@@ -10,6 +10,8 @@ export interface RouteLocation {
   branch?: string
   commit?: string
   focus?: string
+  project?: string
+  workspace?: string
 }
 
 export interface RouteTarget {
@@ -17,7 +19,7 @@ export interface RouteTarget {
   location?: RouteLocation
 }
 
-const NAV_IDS: readonly RouteNavId[] = ['projects', 'storage', 'settings', 'activity']
+const NAV_IDS: readonly RouteNavId[] = ['projects', 'storage', 'activity', 'log', 'sandbox', 'settings']
 
 const decodePart = (value: string): string => {
   try { return decodeURIComponent(value) } catch { return value }
@@ -59,7 +61,9 @@ export function parseHash(hash: string): RouteTarget | null {
   const navId = head as RouteNavId
   if (!NAV_IDS.includes(navId)) return null
   const focus = params.get('focus') ?? undefined
-  const location = compactLocation({ focus })
+  const project = params.get('project') ?? undefined
+  const workspace = params.get('workspace') ?? undefined
+  const location = compactLocation({ focus, project, workspace })
   return { selected: { kind: 'nav', id: navId }, ...(location ? { location } : {}) }
 }
 
@@ -80,6 +84,8 @@ export function serializeHash(target: RouteTarget): string {
   }
   const params = new URLSearchParams()
   if (location?.focus) params.set('focus', location.focus)
+  if (location?.project) params.set('project', location.project)
+  if (location?.workspace) params.set('workspace', location.workspace)
   const query = params.toString()
   return `#/${selected.id}${query ? `?${query}` : ''}`
 }

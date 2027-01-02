@@ -20,13 +20,13 @@ Legend file paths are relative to `src/renderer/src/`; sample names and values i
 
 | [n] | Component | file:line | one line |
 |---|---|---|---|
-| [1] | PageHeader, search, view menu and view switch | components/projects/projects-home.tsx:149 | `ViewMenu` (components/shared/view-menu.tsx:37) holds Filter, Group and Sort as submenus, and Refresh; the view is kept in `connect.projects.view` |
+| [1] | PageHeader, search, view menu and view switch | components/projects/projects-home.tsx:149 | `ViewMenu` (components/shared/view-menu.tsx:40) holds Filter, Group and Sort as submenus, and Refresh; the view is kept in `connect.projects.view` |
 | [2] | ProjectStacks | components/projects/home/project-stacks.tsx:92 | One stack per project; clicking it opens History; Delete appears on hover or focus |
 
 - A plate is one saved version on the project's Branch. The tallest stack has 16 plates and the others follow by `platesFor` (data/strata.ts:106); the count under a stack is the real one, with `+` when LayerFS has more pages.
 - The first project's stack is open until another is pointed at or focused. An open stack names its eight newest versions, to the left when there is no room on the right, and the neighbor under the names steps out of sight.
 - A project that needs a word (Store down, Busy, Refused, Unknown, Unavailable) shows it in place of the count (`ProjectRowStatus`, components/projects/home/project-list.tsx:30).
-- When the list is filtered, sorted or added to, each stack travels to its new place (`useFlip`, components/motion/flip.ts:40).
+- When the list is filtered, sorted or added to, each stack travels to its new place (`useFlip`, components/motion/flip.ts:41).
 
 ## List
 

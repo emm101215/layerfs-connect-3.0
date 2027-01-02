@@ -17,6 +17,8 @@ drawn in [../layerfs-model.md](../layerfs-model.md).
 | [workspaces.md](workspaces.md) | Project Workspaces: one line each, Unmount and Discard confirmations |
 | [storage.md](storage.md) | Storage: one stack with a plate per Store; a Store's page with a plate per project; transfers, doctor, menus and dialogs |
 | [cli-activity.md](cli-activity.md) | Activity: a log by day from the Session journals or the LayerFS CLI calls; lines open in place |
+| [layerfs-log.md](layerfs-log.md) | LayerFS Log: the Session journals as they were recorded, narrowed by project, time and type; the record itself inside each line |
+| [sandbox-workspace.md](sandbox-workspace.md) | Sandbox / Workspace: what is mounted for a project, and beside it the terminal of the chosen mount |
 | [settings.md](settings.md) | Settings: language and LayerFS runtime facts |
 | [session.md](session.md) | Read-only Session page: its versions with their attribution, then what it did by day |
 | [project-live.md](project-live.md) | Compatibility alias note: legacy live / chats / sessions / runs project slugs map to Trajectory (see trajectory.md) |

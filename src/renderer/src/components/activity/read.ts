@@ -33,12 +33,15 @@ export function journalEntry(row: JournalRow, imported = false): ActivityEntry {
     duration: row.duration,
     exitCode: null,
     paths: row.changedFiles,
+    record: row,
   }
 }
 
 /** The rows of a journal as entries of a log. */
 export const ownEntry = madeOnce((row: JournalRow) => journalEntry(row))
 export const importedEntry = madeOnce((row: JournalRow) => journalEntry(row, true))
+/** The same for the rows of many Sessions, of which some are `imported`. */
+export const entryAmong = (imported: ReadonlySet<string>) => (row: JournalRow): ActivityEntry => (imported.has(row.sessionId) ? importedEntry : ownEntry)(row)
 
 function errorWords(item: unknown): string | null {
   if (typeof item === 'string') return item.trim() || null

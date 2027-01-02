@@ -4,6 +4,7 @@
 // straight to the element, so following it costs no React renders.
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 
+import { MOVE } from '@/components/motion/flip'
 import { prefersReducedMotion } from '@/components/motion/reduced-motion'
 
 export interface IndicatorOptions {
@@ -11,6 +12,8 @@ export interface IndicatorOptions {
   selector?: string
   /** 'x' follows left and width only (an underline); 'both' also top and height (a pill). */
   axis?: 'x' | 'both'
+  /** The children travel to their new places when the list changes (useFlip): it goes with the one it is on. */
+  travels?: boolean
 }
 
 /**
@@ -56,6 +59,7 @@ function boxNow(el: HTMLElement) {
 export function useIndicator<C extends HTMLElement = HTMLElement, I extends HTMLElement = HTMLSpanElement>({
   selector = '[data-active="true"]',
   axis = 'both',
+  travels = false,
 }: IndicatorOptions = {}) {
   const container = useRef<C>(null)
   const indicator = useRef<I>(null)
@@ -73,7 +77,9 @@ export function useIndicator<C extends HTMLElement = HTMLElement, I extends HTML
       last.current = null
       return
     }
-    const from = last.current && last.current !== el && i.hasAttribute('data-placed') && !prefersReducedMotion() ? boxNow(i) : null
+    const moves = i.hasAttribute('data-placed') && !prefersReducedMotion()
+    const from = last.current && last.current !== el && moves ? boxNow(i) : null
+    const along = travels && last.current === el && moves ? { ...boxNow(i), to: i.style.transform } : null
     if (last.current !== el) {
       observed.current?.disconnect()
       observed.current?.observe(c)
@@ -87,6 +93,10 @@ export function useIndicator<C extends HTMLElement = HTMLElement, I extends HTML
       i.style.transform = `translate(${x}px, ${y}px)`
     } else i.style.transform = `translateX(${x}px)`
     i.setAttribute('data-placed', '')
+    if (along && along.to !== i.style.transform) {
+      for (const running of i.getAnimations()) if (running.id === 'capsule') running.cancel()
+      i.animate([{ transform: `translate(${along.x}px, ${along.y}px)` }], { ...MOVE, id: 'capsule' })
+    }
     if (!from) return
     const top = axis === 'both' ? y : from.y
     const height = axis === 'both' ? el.offsetHeight : from.h
@@ -99,7 +109,7 @@ export function useIndicator<C extends HTMLElement = HTMLElement, I extends HTML
       { ...at(from.x, from.y, from.w, from.h), easing: 'cubic-bezier(0.3, 0, 0.2, 1)' },
       { ...at(left, up, Math.max(from.x + from.w, x + el.offsetWidth) - left, Math.max(from.y + from.h, top + height) - up), offset: STRETCH.reach, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' },
     ], { duration: STRETCH.duration, id: 'capsule' })
-  }, [selector, axis])
+  }, [selector, axis, travels])
 
   // every render: the active child may have changed
   useLayoutEffect(place)

@@ -1,6 +1,6 @@
 # App shell, sidebar and window chrome
 
-Source: `src/renderer/src/App.tsx`, `src/renderer/src/components/app-sidebar.tsx`, `src/renderer/src/components/window-bar.tsx`, `src/renderer/src/components/app-shell.css`, `src/renderer/src/components/motion/view-transition.ts`, `src/renderer/src/components/strata/flight.ts`, `src/renderer/src/components/first-use.tsx`, `src/renderer/src/host/start.ts`, `src/renderer/src/data/home.ts`     Opens from: any route (`#/projects`, `#/storage`, `#/activity`, `#/settings`, `#/projects/<key>`, `#/sessions/<id>`); compact overlay below 1024px width
+Source: `src/renderer/src/App.tsx`, `src/renderer/src/components/app-sidebar.tsx`, `src/renderer/src/components/window-bar.tsx`, `src/renderer/src/components/app-shell.css`, `src/renderer/src/components/motion/view-transition.ts`, `src/renderer/src/components/strata/flight.ts`, `src/renderer/src/components/first-use.tsx`, `src/renderer/src/host/start.ts`, `src/renderer/src/data/home.ts`     Opens from: any route (`#/projects`, `#/storage`, `#/activity`, `#/log`, `#/sandbox`, `#/settings`, `#/projects/<key>`, `#/sessions/<id>`); compact overlay below 1024px width
 Legend file paths are relative to `src/renderer/src/`; sample names and values in diagrams are illustrative only.
 
 ## Rail and open sidebar
@@ -11,6 +11,8 @@ Legend file paths are relative to `src/renderer/src/`; sample names and values i
 | <Projects>       |                             |   | <i> Projects                |
 | <Storage>        |                             |   | <i> Storage                 |
 | <Activity>       |                             |   | <i> Activity                |
+| <LayerFS Log>    |                             |   | <i> LayerFS Log             |
+| <Sandbox>        |                             |   | <i> Sandbox / Workspace     |
 | <Settings>       |                             |   | <i> Settings                |
 |                  |                             |   | v Recent projects  8  [+]   |
 |                  |                             |   |   atlas-web       [Delete]  |
@@ -19,14 +21,15 @@ Legend file paths are relative to `src/renderer/src/`; sample names and values i
 
 | [n] | Component | file:line | one line |
 |---|---|---|---|
-| [1] | AppSidebar | components/app-sidebar.tsx:58 | A rail of icons with names as tooltips; `NAV_ITEMS` (components/app-sidebar.tsx:38) in order Projects, Storage, Activity, Settings; one capsule moves to the chosen page |
-| [2] | `#sidebar-toggle` | components/app-sidebar.tsx:151 | The logo; on hover or focus it turns into the open-sidebar icon |
-| [3] | Open sidebar | components/app-sidebar.tsx:137 | Names, and up to six recent projects with New project and, on hover, Delete |
-| [4] | main and WindowBar | App.tsx:275 | `WindowBar` is only the drag strip; `main#main-content` holds the one page and is the skip link's target |
+| [1] | AppSidebar | components/app-sidebar.tsx:60 | A rail of icons with names as tooltips; `NAV_ITEMS` (components/app-sidebar.tsx:38) in order Projects, Storage, Activity, LayerFS Log, Sandbox / Workspace, Settings; one capsule moves to the chosen page |
+| [2] | `#sidebar-toggle` | components/app-sidebar.tsx:153 | The logo; on hover or focus it turns into the open-sidebar icon |
+| [3] | Open sidebar | components/app-sidebar.tsx:139 | Names, and up to six recent projects with New project and, on hover, Delete |
+| [4] | main and WindowBar | App.tsx:299 | `WindowBar` is only the drag strip; `main#main-content` holds the one page and is the skip link's target |
 
 - Ctrl+B or Cmd+B opens and closes the sidebar. The choice is kept in `connect.sidebar`; the rail is the default.
 - Below 1024px the open sidebar lies over the page (`z-index` 40, scrim 30) while the rail keeps its place. Escape, the scrim or picking a page closes it, and this is not remembered.
 - Focus follows the button that was pressed; focus inside the page stays there.
+- LayerFS Log and Sandbox / Workspace are about a project, which their address names (`?project=`, `&workspace=`). The sidebar leads back to what they were about when they were left, and they have a way back only to what they were opened out of (`linkedBack`, App.tsx:208).
 
 ## First use
 
@@ -76,7 +79,7 @@ Recent projects: two `Skeleton` rows and no count while reading, `Projects unava
 
 ## Menus and dialogs
 
-`NewProjectDialog` and `DeleteProjectDialog` are mounted once, here (App.tsx:334); they are drawn in `projects.md`.
+`NewProjectDialog` and `DeleteProjectDialog` are mounted once, here (App.tsx:382); they are drawn in `projects.md`.
 
 ## Notes
 
