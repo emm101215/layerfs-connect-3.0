@@ -8,7 +8,7 @@ import { useHostBridgeState } from '@/components/shared/host-status-badge'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { useProjects } from '@/host/use-projects'
 import { useI18n } from '@/i18n'
 
@@ -73,12 +73,17 @@ export function LayerFSLogPage({ focus, project, onOpenProject, onOpenSession, o
     || filters.category !== 'all'
     || filters.sort !== 'newest'
     || (!contextProject && filters.project !== 'all')
+  const hasBanners = bridge.state === 'reconnecting'
+    || Boolean(log.data && log.error)
+    || Boolean(log.data && log.data.errors.length > 0)
+    || log.atHostLimit
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
       <PageHeader
         size="lg"
         width="max-w-none"
+        className="shrink-0"
         title={t('LayerFS Log')}
         description={t('Records project activity, workspace operations, and version changes.')}
         badges={
@@ -101,43 +106,46 @@ export function LayerFSLogPage({ focus, project, onOpenProject, onOpenSession, o
       />
 
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto flex w-full min-w-0 flex-col gap-4 px-6 pt-2 pb-8 @min-[56rem]/workspace:px-8">
-          <LogToolbar
-            filters={filters}
-            projects={projects}
-            projectLocked={Boolean(contextProject)}
-            loading={log.loading}
-            onChange={(patch) => setFilters((current) => ({ ...current, ...patch }))}
-            onRefresh={() => { log.reload(); catalog.reload() }}
-            onReset={resetFilters}
-          />
-
-          {bridge.state === 'reconnecting' && <AsyncBanner kind="reconnecting" />}
-          {log.data && log.error && <AsyncBanner kind="stale" detail={log.error.message} action={<Button variant="outline" size="sm" onClick={log.reload}>{t('Retry')}</Button>} />}
-          {log.data && log.data.errors.length > 0 && <AsyncBanner kind="partial" detail={log.data.errors.slice(0, 3).join(' · ')} />}
-          {log.atHostLimit && (
-            <Alert className="rounded-xl font-sans">
-              <TriangleAlert aria-hidden="true" />
-              <AlertDescription className="font-sans text-sm leading-relaxed">
-                {t('The Host journal read limit has been reached. Narrow the project filter to read a smaller history; local filters only refine records already loaded.')}
-              </AlertDescription>
-            </Alert>
+        <div className="flex min-w-0 flex-col gap-4 px-6 pt-2 pb-8 @min-[56rem]/workspace:px-8">
+          {hasBanners && (
+            <div className="flex min-w-0 flex-col gap-2">
+              {bridge.state === 'reconnecting' && <AsyncBanner kind="reconnecting" />}
+              {log.data && log.error && <AsyncBanner kind="stale" detail={log.error.message} action={<Button variant="outline" size="sm" onClick={log.reload}>{t('Retry')}</Button>} />}
+              {log.data && log.data.errors.length > 0 && <AsyncBanner kind="partial" detail={log.data.errors.slice(0, 3).join(' · ')} />}
+              {log.atHostLimit && (
+                <Alert className="rounded-xl font-sans">
+                  <TriangleAlert aria-hidden="true" />
+                  <AlertDescription className="font-sans text-sm leading-relaxed">
+                    {t('The Host journal read limit has been reached. Narrow the project filter to read a smaller history; local filters only refine records already loaded.')}
+                  </AlertDescription>
+                </Alert>
+              )}
+            </div>
           )}
 
-          <Card className="gap-0 overflow-hidden py-0">
-            <CardHeader className="border-b px-4 py-3">
-              <CardTitle className="flex items-center gap-2">
-                <ScrollText aria-hidden="true" className="size-4 text-muted-foreground" />
-                {t('Operation timeline')}
-                {log.data && <Badge variant="secondary" className="font-normal tabular-nums">{events.length}</Badge>}
-              </CardTitle>
-              {log.data && (
-                <CardAction className="self-center">
-                  <span className="text-sm font-normal text-muted-foreground tabular-nums">
+          <Card className="gap-0 py-0">
+            <CardHeader className="gap-3 border-b px-4 py-3.5 @min-[56rem]/workspace:px-5">
+              <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
+                <CardTitle className="flex min-w-0 items-center gap-2">
+                  <ScrollText aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+                  <span>{t('Operation timeline')}</span>
+                  {log.data && <Badge variant="secondary" className="font-normal tabular-nums">{events.length}</Badge>}
+                </CardTitle>
+                {log.data && (
+                  <span className="text-sm text-muted-foreground tabular-nums">
                     {t('{loaded} loaded of {total} Host records', { loaded: log.data.events.length, total: log.data.total })}
                   </span>
-                </CardAction>
-              )}
+                )}
+              </div>
+              <LogToolbar
+                filters={filters}
+                projects={projects}
+                projectLocked={Boolean(contextProject)}
+                loading={log.loading}
+                onChange={(patch) => setFilters((current) => ({ ...current, ...patch }))}
+                onRefresh={() => { log.reload(); catalog.reload() }}
+                onReset={resetFilters}
+              />
             </CardHeader>
 
             {!log.data && log.error ? (
@@ -158,7 +166,7 @@ export function LayerFSLogPage({ focus, project, onOpenProject, onOpenSession, o
                 </Empty>
               </CardContent>
             ) : (
-              <CardContent className="p-4 @min-[56rem]/workspace:p-5">
+              <CardContent className="p-0">
                 <LogTimeline
                   events={events}
                   onSelect={openDetail}
@@ -171,8 +179,8 @@ export function LayerFSLogPage({ focus, project, onOpenProject, onOpenSession, o
             )}
 
             {log.data && log.hasMore && (
-              <CardContent className="flex justify-center border-t px-4 py-3">
-                <Button type="button" variant="outline" size="sm" disabled={log.loading} onClick={log.loadMore}>
+              <CardContent className="flex justify-center border-t bg-muted/20 px-4 py-3">
+                <Button type="button" variant="outline" size="sm" className="h-8" disabled={log.loading} onClick={log.loadMore}>
                   {log.loading ? t('Loading…') : t('Load more records')}
                 </Button>
               </CardContent>

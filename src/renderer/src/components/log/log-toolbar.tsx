@@ -1,7 +1,6 @@
 import { RotateCw, Search, X } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
-import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useI18n } from '@/i18n'
@@ -28,21 +27,34 @@ export function LogToolbar({ filters, projects, projectLocked, loading, onChange
     || (!projectLocked && filters.project !== DEFAULT_LOG_FILTERS.project)
 
   return (
-    <Card size="sm" className="py-0">
-      <CardContent className="flex min-w-0 flex-wrap items-center gap-2.5 p-3">
-        <div className="relative min-w-52 flex-1 basis-64">
+    <div role="search" aria-label={t('Search LayerFS Log')} className="flex min-w-0 flex-col gap-2.5">
+      <div className="flex min-w-0 items-center gap-2">
+        <div className="relative min-w-0 flex-1">
           <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             aria-label={t('Search LayerFS Log')}
             placeholder={t('Search operations, projects, Sessions, Branches, Commits…')}
             value={filters.search}
             onChange={(event) => onChange({ search: event.target.value })}
-            className="pl-8 text-sm"
+            className="h-8 pl-8 text-sm"
           />
         </div>
+        <div className="ml-auto flex shrink-0 items-center gap-1.5">
+          {filtered && (
+            <Button type="button" variant="ghost" size="sm" className="h-8" onClick={onReset}>
+              <X data-icon="inline-start" />{t('Reset filters')}
+            </Button>
+          )}
+          <Button type="button" variant="outline" size="sm" className="h-8" disabled={loading} onClick={onRefresh}>
+            <RotateCw data-icon="inline-start" className={loading ? 'animate-spin motion-reduce:animate-none' : ''} />
+            {t('Refresh')}
+          </Button>
+        </div>
+      </div>
 
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
         <Select value={filters.project} onValueChange={(project) => onChange({ project })} disabled={projectLocked}>
-          <SelectTrigger size="sm" aria-label={t('Log project filter')} className="w-auto min-w-36 max-w-64 text-sm">
+          <SelectTrigger size="sm" aria-label={t('Log project filter')} className="h-8 w-44 max-w-full text-sm">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -54,7 +66,7 @@ export function LogToolbar({ filters, projects, projectLocked, loading, onChange
         </Select>
 
         <Select value={filters.timeRange} onValueChange={(timeRange) => onChange({ timeRange: timeRange as LogTimeRange })}>
-          <SelectTrigger size="sm" aria-label={t('Log time range')} className="w-auto min-w-32 text-sm">
+          <SelectTrigger size="sm" aria-label={t('Log time range')} className="h-8 w-32 max-w-full text-sm">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -68,7 +80,7 @@ export function LogToolbar({ filters, projects, projectLocked, loading, onChange
         </Select>
 
         <Select value={filters.category} onValueChange={(category) => onChange({ category: category as LogCategory | 'all' })}>
-          <SelectTrigger size="sm" aria-label={t('Log event type')} className="w-auto min-w-32 text-sm">
+          <SelectTrigger size="sm" aria-label={t('Log event type')} className="h-8 w-36 max-w-full text-sm">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -80,7 +92,7 @@ export function LogToolbar({ filters, projects, projectLocked, loading, onChange
         </Select>
 
         <Select value={filters.sort} onValueChange={(sort) => onChange({ sort: sort as LogSortOrder })}>
-          <SelectTrigger size="sm" aria-label={t('Log sort order')} className="w-auto min-w-32 text-sm">
+          <SelectTrigger size="sm" aria-label={t('Log sort order')} className="h-8 w-32 max-w-full text-sm">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -90,17 +102,7 @@ export function LogToolbar({ filters, projects, projectLocked, loading, onChange
             </SelectGroup>
           </SelectContent>
         </Select>
-
-        {filtered && (
-          <Button type="button" variant="ghost" size="sm" onClick={onReset}>
-            <X data-icon="inline-start" />{t('Reset filters')}
-          </Button>
-        )}
-        <Button type="button" variant="outline" size="sm" disabled={loading} onClick={onRefresh}>
-          <RotateCw data-icon="inline-start" className={loading ? 'animate-spin motion-reduce:animate-none' : ''} />
-          {t('Refresh')}
-        </Button>
-      </CardContent>
-    </Card>
+      </div>
+    </div>
   )
 }

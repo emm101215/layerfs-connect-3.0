@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Bot, Check, ChevronDown, Copy, FolderClosed, FolderTree, GitCommitHorizontal, TriangleAlert } from 'lucide-react'
 
 import { normalizeOutcome, OutcomeBadge } from '@/components/shared/outcome-badge'
@@ -28,6 +28,7 @@ export function LogDetailPanel({ event, open, onOpenChange, onOpenProject, onOpe
   const { t } = useI18n()
   const [rawOpen, setRawOpen] = useState(false)
   const [copyState, setCopyState] = useState<{ message: string; success: boolean } | null>(null)
+  const openerRef = useRef<HTMLElement | null>(null)
   const rawJson = useMemo(() => JSON.stringify(event?.raw ?? {}, null, 2), [event])
 
   useEffect(() => {
@@ -52,11 +53,24 @@ export function LogDetailPanel({ event, open, onOpenChange, onOpenProject, onOpe
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       {event && (
-        <SheetContent side="right" className="w-full max-w-none overflow-y-auto sm:max-w-xl">
+        <SheetContent
+          side="right"
+          className="w-full max-w-none overflow-y-auto sm:max-w-xl"
+          onOpenAutoFocus={() => {
+            if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body) openerRef.current = document.activeElement
+          }}
+          onCloseAutoFocus={(event) => {
+            const opener = openerRef.current
+            if (opener && opener.isConnected) {
+              event.preventDefault()
+              opener.focus({ preventScroll: true })
+            }
+          }}
+        >
           <SheetHeader className="pr-12">
             <div className="flex flex-wrap items-center gap-2 pb-1">
               <Badge variant="outline" className="font-normal">{t(logCategoryLabel(event.type))}</Badge>
-              <OutcomeBadge outcome={event.outcome} errorCode={event.errorCode} />
+              <OutcomeBadge outcome={event.outcome} errorCode={event.errorCode === 'Unknown' ? null : event.errorCode} />
             </div>
             <SheetTitle className="font-mono break-all">{event.title}</SheetTitle>
             <SheetDescription className="font-sans text-sm leading-relaxed">
@@ -80,7 +94,7 @@ export function LogDetailPanel({ event, open, onOpenChange, onOpenProject, onOpe
 
             <section className="flex flex-col gap-2.5 border-t pt-4">
               <h3 className="text-sm font-medium text-foreground">{t('Event context')}</h3>
-              <dl className="grid grid-cols-1 gap-x-3 gap-y-2 rounded-xl bg-muted/30 p-3.5 text-sm sm:grid-cols-[8rem_minmax(0,1fr)]">
+              <dl className="grid min-w-0 grid-cols-1 gap-x-4 gap-y-2 rounded-xl bg-muted/30 p-3.5 text-sm sm:grid-cols-[8rem_minmax(0,1fr)]">
                 <Fact label={t('Timestamp')} value={event.timestamp === null ? null : when(event.timestamp)} />
                 <Fact label={t('Project')} value={event.projectId} mono />
                 <Fact label={t('Session')} value={event.sessionId} mono />
@@ -154,8 +168,8 @@ export function LogDetailPanel({ event, open, onOpenChange, onOpenProject, onOpe
 function Fact({ label, value, mono = false }: { label: string; value: string | null; mono?: boolean }) {
   return (
     <>
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd className={mono ? 'font-mono text-sm break-all' : 'font-sans break-words'}>{value ?? '—'}</dd>
+      <dt className="min-w-0 text-muted-foreground">{label}</dt>
+      <dd className={mono ? 'min-w-0 break-all font-mono text-sm' : 'min-w-0 break-words font-sans text-sm'}>{value ?? '—'}</dd>
     </>
   )
 }

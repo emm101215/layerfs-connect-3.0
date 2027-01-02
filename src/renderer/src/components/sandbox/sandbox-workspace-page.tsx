@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
-import { CircleAlert, FolderTree, GitBranch, GripVertical, LoaderCircle, RefreshCw, Unplug } from 'lucide-react'
+import { Box, CircleAlert, FolderOpen, FolderTree, GitBranch, GripVertical, LoaderCircle, RefreshCw, Tag, Unplug } from 'lucide-react'
 import { projectKey, projectLabel } from '@shared/host-api'
 
 import { PageHeader } from '@/components/motion'
@@ -7,7 +7,6 @@ import { Empty, LoadError, Loading, uncertainError } from '@/components/projects
 import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog'
 import { go } from '@/components/tabs/go'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { host } from '@/host/client'
@@ -138,15 +137,11 @@ export function SandboxWorkspacePage({ focus, project, workspaceRef, onOpenProje
   }
 
   return (
-    <div className="@container/sandbox flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
+    <div className="@container/sandbox flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
       <PageHeader
-        sticky
-        className="page-header-solid"
+        className="shrink-0 border-b border-border bg-background"
+        width="max-w-[100rem]"
         title={t('Sandbox / Workspace')}
-        description={t('Inspect real LayerFS Workspaces and prepare terminal sessions without confusing Projects, Sessions, Branches, Sandboxes and Workspaces.')}
-        badges={selectedRecord ? (
-          <Badge variant="outline" className="font-normal"><GitBranch aria-hidden="true" />{selectedRecord.branch || t('Not reported')}</Badge>
-        ) : undefined}
         actions={
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <Select value={selectedProject ?? ''} onValueChange={changeProject} disabled={!projects.data?.length}>
@@ -172,80 +167,114 @@ export function SandboxWorkspacePage({ focus, project, workspaceRef, onOpenProje
         }
       />
 
-      <div className="mx-auto flex w-full min-w-0 max-w-[100rem] flex-1 flex-col gap-4 px-6 pt-2 pb-8 @min-[56rem]/workspace:px-8">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 rounded-xl bg-muted/30 px-3 py-2 text-sm text-muted-foreground">
-          <span>{t('Project')}: <span className="font-mono text-foreground">{selectedProject ?? t('Not selected')}</span></span>
-          <span>{t('Branch')}: <span className="font-mono text-foreground">{selectedRecord?.branch || t('Not reported')}</span></span>
-          <span>{t('Session')}: <span className="text-foreground">{selectedRecord?.sessionId ?? t('Not reported')}</span></span>
-          <span>{t('Workspace')}: <span className="text-foreground">{selectedRecord ? t('Mounted') : t('Unknown')}</span></span>
-        </div>
-
-        {requestedWorkspaceUnavailable && (
-          <Alert variant="destructive" className="rounded-xl">
-            <CircleAlert aria-hidden="true" />
-            <AlertTitle>{t('Requested Workspace unavailable')}</AlertTitle>
-            <AlertDescription className="font-sans text-sm">
-              {entries.some((entry) => entry.readState === 'error')
-                ? t('The requested Workspace could not be read. Retry the Sandbox details or select another Workspace manually.')
-                : t('The requested Workspace was not found in the authoritative Sandbox details. Select another Workspace manually.')}
-            </AlertDescription>
-          </Alert>
-        )}
-
-        {projects.error && !projects.data && !selectedProject ? (
-          <LoadError error={projects.error} what={t('Projects')} onRetry={projects.reload} />
-        ) : projects.loading && !projects.data && !selectedProject ? (
-          <Loading label={t('Reading Projects…')} />
-        ) : projects.data?.length === 0 && !selectedProject ? (
-          <Empty icon={FolderTree} title={t('No Projects available')}>{t('Create or open a Project before inspecting its Sandboxes and Workspaces.')}</Empty>
-        ) : sandboxes.error && !sandboxes.entries ? (
-          <LoadError error={sandboxes.error} what={t('Project Sandboxes')} onRetry={sandboxes.reload} />
-        ) : sandboxes.loading && !sandboxes.entries ? (
-          <Loading label={t('Reading Sandbox records…')} />
-        ) : sandboxes.entries ? (
-          <div
-            ref={splitContainer}
-            className="grid min-w-0 flex-1 grid-cols-1 gap-4 @min-[48rem]/sandbox:grid-cols-[var(--workspace-split)_0.5rem_minmax(0,1fr)] @min-[48rem]/sandbox:gap-0"
-            style={{ '--workspace-split': `${split}%` } as CSSProperties}
-          >
-            <div className="flex max-h-[26rem] min-h-56 min-w-0 flex-col @min-[48rem]/sandbox:max-h-none">
-              <WorkspaceSidebar
-                entries={entries}
-                projectId={selectedProject ?? ''}
-                selectedWorkspaceRef={selectedWorkspace}
-                onSelect={setSelectedWorkspace}
-                onDetails={(record) => setDetailRef(record.workspaceRef)}
-                onRetry={sandboxes.reload}
-              />
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto flex min-h-full w-full min-w-0 max-w-[100rem] flex-col gap-4 px-6 pt-4 pb-6 @min-[48rem]/sandbox:h-full @min-[48rem]/sandbox:min-h-0 @min-[48rem]/sandbox:overflow-y-auto @min-[56rem]/workspace:px-8">
+          <dl className="grid min-w-0 grid-cols-1 gap-x-6 gap-y-2 rounded-xl bg-muted/30 px-4 py-2 text-sm @min-[32rem]/sandbox:grid-cols-2 @min-[56rem]/sandbox:grid-cols-4">
+            <div className="flex min-w-0 flex-col gap-1">
+              <dt className="flex items-center gap-1.5 text-muted-foreground">
+                <GitBranch aria-hidden="true" className="size-3.5 shrink-0" />
+                {t('Branch')}
+              </dt>
+              <dd className="min-w-0 truncate font-mono text-foreground" title={selectedRecord?.branch || undefined}>
+                {selectedRecord ? selectedRecord.branch || t('Not reported') : t('Not selected')}
+              </dd>
             </div>
+            <div className="flex min-w-0 flex-col gap-1">
+              <dt className="flex items-center gap-1.5 text-muted-foreground">
+                <Box aria-hidden="true" className="size-3.5 shrink-0" />
+                {t('Sandbox')}
+              </dt>
+              <dd className="min-w-0 truncate font-mono text-foreground" title={selectedRecord?.sandboxName}>
+                {selectedRecord?.sandboxName || t('Not selected')}
+              </dd>
+            </div>
+            <div className="flex min-w-0 flex-col gap-1">
+              <dt className="flex items-center gap-1.5 text-muted-foreground">
+                <FolderOpen aria-hidden="true" className="size-3.5 shrink-0" />
+                {t('Mount path')}
+              </dt>
+              <dd className="min-w-0 truncate font-mono text-foreground" title={selectedRecord?.mountPath}>
+                {selectedRecord?.mountPath || t('Not selected')}
+              </dd>
+            </div>
+            <div className="flex min-w-0 flex-col gap-1">
+              <dt className="flex items-center gap-1.5 text-muted-foreground">
+                <Tag aria-hidden="true" className="size-3.5 shrink-0" />
+                {t('Workspace ref')}
+              </dt>
+              <dd className="min-w-0 truncate font-mono text-foreground" title={selectedRecord?.workspaceRef}>
+                {selectedRecord?.workspaceRef || t('Not selected')}
+              </dd>
+            </div>
+          </dl>
+
+          {requestedWorkspaceUnavailable && (
+            <Alert variant="destructive" className="rounded-xl">
+              <CircleAlert aria-hidden="true" />
+              <AlertTitle>{t('Requested Workspace unavailable')}</AlertTitle>
+              <AlertDescription className="font-sans text-sm">
+                {entries.some((entry) => entry.readState === 'error')
+                  ? t('The requested Workspace could not be read. Retry the Sandbox details or select another Workspace manually.')
+                  : t('The requested Workspace was not found in the authoritative Sandbox details. Select another Workspace manually.')}
+              </AlertDescription>
+            </Alert>
+          )}
+
+          {projects.error && !projects.data && !selectedProject ? (
+            <LoadError error={projects.error} what={t('Projects')} onRetry={projects.reload} />
+          ) : projects.loading && !projects.data && !selectedProject ? (
+            <Loading label={t('Reading Projects…')} />
+          ) : projects.data?.length === 0 && !selectedProject ? (
+            <Empty icon={FolderTree} title={t('No Projects available')}>{t('Create or open a Project before inspecting its Sandboxes and Workspaces.')}</Empty>
+          ) : sandboxes.error && !sandboxes.entries ? (
+            <LoadError error={sandboxes.error} what={t('Project Sandboxes')} onRetry={sandboxes.reload} />
+          ) : sandboxes.loading && !sandboxes.entries ? (
+            <Loading label={t('Reading Sandbox records…')} />
+          ) : sandboxes.entries ? (
             <div
-              role="separator"
-              aria-label={t('Resize Workspace and Terminal panels')}
-              aria-orientation="vertical"
-              aria-valuemin={24}
-              aria-valuemax={45}
-              aria-valuenow={Math.round(split)}
-              tabIndex={0}
-              onPointerDown={startResize}
-              onPointerMove={(event) => { if (event.currentTarget.hasPointerCapture(event.pointerId)) updateSplit(event.clientX) }}
-              onPointerUp={(event) => { if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId) }}
-              onKeyDown={(event) => {
-                if (event.key === 'ArrowLeft') { event.preventDefault(); setSplit((value) => Math.max(24, value - 2)) }
-                if (event.key === 'ArrowRight') { event.preventDefault(); setSplit((value) => Math.min(45, value + 2)) }
-                if (event.key === 'Home') { event.preventDefault(); setSplit(24) }
-                if (event.key === 'End') { event.preventDefault(); setSplit(45) }
-              }}
-              className="hidden cursor-col-resize items-center justify-center text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring @min-[48rem]/sandbox:flex"
+              ref={splitContainer}
+              className="grid min-h-0 min-w-0 flex-1 grid-cols-1 gap-4 @min-[48rem]/sandbox:grid-cols-[var(--workspace-split)_0.75rem_minmax(0,1fr)] @min-[48rem]/sandbox:grid-rows-[minmax(0,1fr)] @min-[48rem]/sandbox:gap-0"
+              style={{ '--workspace-split': `${split}%` } as CSSProperties}
             >
-              <GripVertical aria-hidden="true" className="size-4" />
+              <div className="flex max-h-[26rem] min-h-56 min-w-0 flex-col @min-[48rem]/sandbox:max-h-none @min-[48rem]/sandbox:min-h-0">
+                <WorkspaceSidebar
+                  entries={entries}
+                  projectId={selectedProject ?? ''}
+                  selectedWorkspaceRef={selectedWorkspace}
+                  onSelect={setSelectedWorkspace}
+                  onDetails={(record) => setDetailRef(record.workspaceRef)}
+                  onRetry={sandboxes.reload}
+                />
+              </div>
+              <div
+                role="separator"
+                aria-label={t('Resize Workspace and Terminal panels')}
+                aria-orientation="vertical"
+                aria-valuemin={24}
+                aria-valuemax={45}
+                aria-valuenow={Math.round(split)}
+                tabIndex={0}
+                onPointerDown={startResize}
+                onPointerMove={(event) => { if (event.currentTarget.hasPointerCapture(event.pointerId)) updateSplit(event.clientX) }}
+                onPointerUp={(event) => { if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId) }}
+                onKeyDown={(event) => {
+                  if (event.key === 'ArrowLeft') { event.preventDefault(); setSplit((value) => Math.max(24, value - 2)) }
+                  if (event.key === 'ArrowRight') { event.preventDefault(); setSplit((value) => Math.min(45, value + 2)) }
+                  if (event.key === 'Home') { event.preventDefault(); setSplit(24) }
+                  if (event.key === 'End') { event.preventDefault(); setSplit(45) }
+                }}
+                className="relative z-10 hidden cursor-col-resize items-center justify-center text-muted-foreground outline-none transition-colors duration-150 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none @min-[48rem]/sandbox:flex"
+              >
+                <GripVertical aria-hidden="true" className="size-3.5 shrink-0" />
+              </div>
+              <div className="relative flex min-h-[24rem] min-w-0 flex-col @min-[48rem]/sandbox:min-h-0">
+                <TerminalPanel record={selectedRecord} />
+              </div>
             </div>
-            <div className="relative flex min-h-[32rem] min-w-0 flex-col">
-              <TerminalPanel record={selectedRecord} />
-            </div>
-          </div>
-        ) : (
-          <div role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" />{t('Reading Workspaces…')}</div>
-        )}
+          ) : (
+            <div role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" />{t('Reading Workspaces…')}</div>
+          )}
+        </div>
       </div>
 
       <WorkspaceDetailPanel

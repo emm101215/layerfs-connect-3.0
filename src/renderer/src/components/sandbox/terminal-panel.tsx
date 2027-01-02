@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowDown, Ban, Box, Check, CircleAlert, Copy, Eraser, LoaderCircle, Play, PlugZap, Settings2, Square, TerminalSquare, Unplug } from 'lucide-react'
+import { ArrowDown, Ban, Box, Check, Circle, CircleAlert, Copy, Eraser, FolderOpen, LoaderCircle, Play, PlugZap, Settings2, Square, TerminalSquare, Unplug } from 'lucide-react'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -9,6 +9,7 @@ import { Popover, PopoverContent, PopoverDescription, PopoverHeader, PopoverTitl
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { useI18n } from '@/i18n'
+import { cn } from '@/lib/utils'
 import { terminalAdapter } from './terminal-adapter'
 import type { TerminalCommand, TerminalSession, WorkspaceRecord } from './types'
 
@@ -40,58 +41,82 @@ interface TerminalToolbarProps {
 export function TerminalToolbar({ record, session, executing, copied, copyFailed, hasCommands, autoScroll, onAutoScrollChange, onClear, onCopy, onInterrupt }: TerminalToolbarProps) {
   const { t } = useI18n()
   const connection = session?.connectionStatus ?? 'connecting'
+  const executionState = executing
+    ? 'executing'
+    : session?.executionStatus === 'interrupted'
+      ? 'interrupted'
+      : session?.executionStatus === 'error'
+        ? 'error'
+        : 'idle'
   return (
-    <CardHeader className="border-b gap-2 px-4 py-3">
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <TerminalSquare aria-hidden="true" className="size-4 text-muted-foreground" />
-        <CardTitle className="min-w-0 truncate">{record.sandboxName}</CardTitle>
-        <Badge variant="outline" className="font-normal">
-          {connection === 'connected' ? <PlugZap aria-hidden="true" /> : connection === 'connecting' ? <LoaderCircle aria-hidden="true" className="animate-spin motion-reduce:animate-none" /> : connection === 'error' ? <CircleAlert aria-hidden="true" /> : <Unplug aria-hidden="true" />}
-          {t(connection === 'connected' ? 'Connected' : connection === 'connecting' ? 'Connecting' : connection === 'error' ? 'Error' : 'Disconnected')}
+    <CardHeader className="flex shrink-0 flex-col items-stretch gap-2 border-b px-4 py-3">
+      <div className="flex min-w-0 items-start justify-between gap-x-3 gap-y-2">
+        <div className="flex min-h-7 min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1.5">
+          <TerminalSquare aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+          <CardTitle className="min-w-0 shrink truncate" title={record.sandboxName}>{record.sandboxName}</CardTitle>
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+            <Badge variant="outline" className="font-normal">
+              {connection === 'connected' ? <PlugZap aria-hidden="true" /> : connection === 'connecting' ? <LoaderCircle aria-hidden="true" className="animate-spin motion-reduce:animate-none" /> : connection === 'error' ? <CircleAlert aria-hidden="true" /> : <Unplug aria-hidden="true" />}
+              {t(connection === 'connected' ? 'Connected' : connection === 'connecting' ? 'Connecting' : connection === 'error' ? 'Error' : 'Disconnected')}
+            </Badge>
+            <Badge variant="outline" className="font-normal"><Box aria-hidden="true" />{t(record.runtimeStatus || 'Unknown')}</Badge>
+          </div>
+        </div>
+        <div className="ml-auto flex shrink-0 items-center gap-0.5">
+          <Button type="button" variant="ghost" size="icon-sm" aria-label={t('Clear terminal')} title={t('Clear terminal')} disabled={!hasCommands} onClick={onClear}>
+            <Eraser />
+          </Button>
+          <Button type="button" variant="ghost" size="icon-sm" aria-label={copyFailed ? t('Copy failed') : t('Copy terminal output')} title={copyFailed ? t('Copy failed') : t('Copy terminal output')} disabled={!hasCommands} onClick={onCopy}>
+            {copyFailed ? <CircleAlert /> : copied ? <Check /> : <Copy />}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label={t('Interrupt command')}
+            title={t('Interrupt command')}
+            disabled={!terminalAdapter.interruptSupported || !executing}
+            onClick={onInterrupt}
+          >
+            <Square />
+          </Button>
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button type="button" variant="ghost" size="icon-sm" aria-label={t('Terminal settings')} title={t('Terminal settings')}>
+                <Settings2 />
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent align="end">
+              <PopoverHeader>
+                <PopoverTitle>{t('Terminal settings')}</PopoverTitle>
+                <PopoverDescription>{t('Real shell and PTY settings become available with a terminal Host API.')}</PopoverDescription>
+              </PopoverHeader>
+              <label className="flex items-center justify-between gap-3 rounded-lg px-1 py-2 text-sm">
+                <span>{t('Auto-scroll output')}</span>
+                <Switch checked={autoScroll} onCheckedChange={onAutoScrollChange} aria-label={t('Auto-scroll output')} />
+              </label>
+            </PopoverContent>
+          </Popover>
+        </div>
+      </div>
+      <div className="flex min-w-0 items-center justify-between gap-x-3 text-sm">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          <FolderOpen aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+          <span className="shrink-0 text-muted-foreground">{t('Working directory')}</span>
+          <span className="min-w-0 truncate font-mono text-foreground" title={`${t('Working directory')}: ${session?.workingDirectory ?? t('Unavailable')}`}>
+            {session?.workingDirectory ?? t('Unavailable')}
+          </span>
+        </div>
+        <Badge variant="secondary" className="shrink-0 font-normal">
+          {executionState === 'executing'
+            ? <LoaderCircle aria-hidden="true" className="animate-spin motion-reduce:animate-none" />
+            : executionState === 'interrupted'
+              ? <Square aria-hidden="true" />
+              : executionState === 'error'
+                ? <CircleAlert aria-hidden="true" />
+                : <Circle aria-hidden="true" />}
+          {t(executionState === 'executing' ? 'Executing' : executionState === 'interrupted' ? 'Interrupted' : executionState === 'error' ? 'Error' : 'Idle')}
         </Badge>
-        <Badge variant="outline" className="font-normal"><Box aria-hidden="true" />{t(record.runtimeStatus || 'Unknown')}</Badge>
-      </div>
-      <div className="flex flex-wrap items-center gap-1">
-        <Button type="button" variant="ghost" size="icon-sm" aria-label={t('Clear terminal')} title={t('Clear terminal')} disabled={!hasCommands} onClick={onClear}>
-          <Eraser />
-        </Button>
-        <Button type="button" variant="ghost" size="icon-sm" aria-label={copyFailed ? t('Copy failed') : t('Copy terminal output')} title={copyFailed ? t('Copy failed') : t('Copy terminal output')} disabled={!hasCommands} onClick={onCopy}>
-          {copyFailed ? <CircleAlert /> : copied ? <Check /> : <Copy />}
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label={t('Interrupt command')}
-          title={t('Interrupt command')}
-          disabled={!terminalAdapter.interruptSupported || !executing}
-          onClick={onInterrupt}
-        >
-          <Square />
-        </Button>
-        <Popover>
-          <PopoverTrigger asChild>
-            <Button type="button" variant="ghost" size="icon-sm" aria-label={t('Terminal settings')} title={t('Terminal settings')}>
-              <Settings2 />
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent align="end">
-            <PopoverHeader>
-              <PopoverTitle>{t('Terminal settings')}</PopoverTitle>
-              <PopoverDescription>{t('Real shell and PTY settings become available with a terminal Host API.')}</PopoverDescription>
-            </PopoverHeader>
-            <label className="flex items-center justify-between gap-3 rounded-lg px-1 py-2 text-sm">
-              <span>{t('Auto-scroll output')}</span>
-              <Switch checked={autoScroll} onCheckedChange={onAutoScrollChange} aria-label={t('Auto-scroll output')} />
-            </label>
-          </PopoverContent>
-        </Popover>
-      </div>
-      <div className="col-span-full flex min-w-0 flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
-        <span className="min-w-0 truncate font-mono" title={session?.workingDirectory ?? undefined}>
-          {t('Working directory')}: {session?.workingDirectory ?? t('Unavailable')}
-        </span>
-        <span>{t(executing ? 'Executing' : session?.executionStatus === 'interrupted' ? 'Interrupted' : session?.executionStatus === 'error' ? 'Error' : 'Idle')}</span>
       </div>
     </CardHeader>
   )
@@ -108,7 +133,7 @@ export function TerminalOutput({ commands, autoScroll, onAutoScrollChange }: Ter
   const viewport = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    if (autoScroll && viewport.current) viewport.current.scrollTop = viewport.current.scrollHeight
+    if (autoScroll && commands.length > 0 && viewport.current) viewport.current.scrollTop = viewport.current.scrollHeight
   }, [commands, autoScroll])
 
   return (
@@ -121,40 +146,58 @@ export function TerminalOutput({ commands, autoScroll, onAutoScrollChange }: Ter
         const element = event.currentTarget
         onAutoScrollChange(element.scrollHeight - element.scrollTop - element.clientHeight < 24)
       }}
-      className="min-h-64 flex-1 overflow-auto bg-terminal-background p-4 font-mono text-sm text-terminal-foreground outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-terminal-muted"
+      className="min-h-24 flex-1 overflow-auto bg-terminal-background px-4 py-3 font-mono text-sm text-terminal-foreground outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-terminal-muted"
     >
       {commands.length === 0 ? (
-        <Empty className="min-h-56 border-0 bg-transparent text-terminal-foreground">
-          <EmptyHeader>
-            <EmptyMedia variant="icon" className="border-terminal-border bg-transparent text-terminal-muted">
+        <Empty className="min-h-0 flex-none gap-2 border-0 bg-transparent p-3 text-terminal-foreground">
+          <EmptyHeader className="gap-2">
+            <EmptyMedia variant="icon" className="mb-1 border border-terminal-border bg-terminal-border/20 text-terminal-foreground">
               <TerminalSquare aria-hidden="true" />
             </EmptyMedia>
             <EmptyTitle className="text-terminal-foreground">{t('Terminal disconnected')}</EmptyTitle>
-            <EmptyDescription className="max-w-lg font-sans text-sm text-terminal-muted">
+            <EmptyDescription className="max-w-md font-sans text-sm leading-relaxed text-terminal-muted">
               {t('This Host has no terminal or PTY API. Drafts can be recorded locally as Not executed; no command is sent to LayerFS.')}
             </EmptyDescription>
           </EmptyHeader>
         </Empty>
       ) : (
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-3">
           {commands.map((command) => (
-            <article key={command.id} className="flex flex-col gap-2 border-b border-terminal-border pb-4 last:border-0">
-              <div className="flex items-start gap-2">
-                <span aria-hidden="true" className="shrink-0 text-terminal-success">$</span>
-                <pre className="min-w-0 flex-1 whitespace-pre-wrap break-words font-mono text-sm">{command.command}</pre>
+            <article key={command.id} className="flex flex-col gap-1.5 border-b border-terminal-border/60 pb-3 last:border-b-0 last:pb-0">
+              <div className="flex items-start gap-2.5">
+                <span aria-hidden="true" className="shrink-0 font-semibold text-terminal-success">$</span>
+                <pre className="min-w-0 flex-1 whitespace-pre-wrap break-words font-mono text-sm leading-relaxed">{command.command}</pre>
               </div>
-              {command.stdout && <pre className="whitespace-pre-wrap break-words font-mono text-sm text-terminal-foreground">{command.stdout}</pre>}
-              {command.stderr && <pre className="whitespace-pre-wrap break-words font-mono text-sm text-terminal-error">{command.stderr}</pre>}
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-sans text-sm text-terminal-muted">
+              {command.stdout && <pre className="whitespace-pre-wrap break-words font-mono text-sm leading-relaxed text-terminal-foreground">{command.stdout}</pre>}
+              {command.stderr && <pre className="whitespace-pre-wrap break-words font-mono text-sm leading-relaxed text-terminal-error">{command.stderr}</pre>}
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 font-sans text-sm text-terminal-muted">
                 {command.status === 'not-executed' && (
-                  <span className="inline-flex items-center gap-1.5">
-                    <Ban aria-hidden="true" className="size-3.5" />
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-terminal-border bg-terminal-border/20 px-2.5 py-0.5 text-terminal-foreground">
+                    <Ban aria-hidden="true" className="size-3.5 shrink-0 text-terminal-muted" />
                     {t('Not executed — no command was sent')}
                   </span>
                 )}
-                {command.status === 'executing' && <span>{t('Executing')}</span>}
-                {command.status === 'interrupted' && <span>{t('Interrupted')}</span>}
-                {command.exitCode !== null && <span className="tabular-nums">{t('Exit code')}: {command.exitCode}</span>}
+                {command.status === 'executing' && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <LoaderCircle aria-hidden="true" className="size-3.5 shrink-0 animate-spin motion-reduce:animate-none" />
+                    {t('Executing')}
+                  </span>
+                )}
+                {command.status === 'interrupted' && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <Square aria-hidden="true" className="size-3.5 shrink-0" />
+                    {t('Interrupted')}
+                  </span>
+                )}
+                {command.status === 'failed' && (
+                  <span className="inline-flex items-center gap-1.5 text-terminal-error">
+                    <CircleAlert aria-hidden="true" className="size-3.5 shrink-0" />
+                    {t('Failed')}
+                  </span>
+                )}
+                {command.exitCode !== null && (
+                  <span className={cn('tabular-nums', command.exitCode !== 0 && 'text-terminal-error')}>{t('Exit code')}: {command.exitCode}</span>
+                )}
                 {command.durationMs !== null && <span className="tabular-nums">{command.durationMs} ms</span>}
               </div>
             </article>
@@ -178,15 +221,11 @@ interface TerminalInputProps {
   onInterrupt: () => void
 }
 
-export function TerminalInput({ draft, disabled, executing, workingDirectory, interruptSupported, onDraftChange, onSubmit, onPrevious, onNext, onInterrupt }: TerminalInputProps) {
+export function TerminalInput({ draft, disabled, executing, interruptSupported, onDraftChange, onSubmit, onPrevious, onNext, onInterrupt }: TerminalInputProps) {
   const { t } = useI18n()
   return (
-    <div className="shrink-0 border-t border-terminal-border bg-terminal-background p-3 text-terminal-foreground">
-      <div className="mb-2 flex min-w-0 items-center gap-2 text-sm text-terminal-muted">
-        <span className="shrink-0">{t('Working directory')}</span>
-        <span className="truncate font-mono" title={workingDirectory ?? undefined}>{workingDirectory ?? t('Unavailable')}</span>
-      </div>
-      <div className="flex items-end gap-2">
+    <div className="shrink-0 border-t border-terminal-border bg-terminal-background px-4 py-2.5 text-terminal-foreground">
+      <div className="flex items-end gap-3">
         <Textarea
           value={draft}
           disabled={disabled || executing}
@@ -208,14 +247,14 @@ export function TerminalInput({ draft, disabled, executing, workingDirectory, in
               onNext()
             }
           }}
-          className="max-h-40 min-h-20 resize-y rounded-xl border-terminal-border bg-transparent font-mono text-sm text-terminal-foreground placeholder:text-terminal-muted focus-visible:border-terminal-muted focus-visible:ring-terminal-muted/30"
+          className="max-h-40 min-h-16 flex-1 resize-y rounded-xl border-terminal-border bg-terminal-border/10 font-mono text-sm leading-relaxed text-terminal-foreground placeholder:text-terminal-muted focus-visible:border-terminal-muted focus-visible:ring-2 focus-visible:ring-terminal-muted/40 disabled:bg-terminal-border/10 disabled:text-terminal-muted"
         />
         <Button
           type="button"
           variant="outline"
           size="sm"
           disabled={disabled || executing || !draft.trim()}
-          className="border-terminal-border bg-transparent text-terminal-foreground hover:bg-terminal-border/40 hover:text-terminal-foreground"
+          className="h-9 shrink-0 border-terminal-muted/40 bg-terminal-foreground px-3 text-terminal-background shadow-none hover:border-terminal-foreground hover:bg-terminal-foreground/90 hover:text-terminal-background disabled:border-terminal-muted/25 disabled:bg-terminal-border/20 disabled:text-terminal-muted disabled:opacity-100"
           title={terminalAdapter.executionSupported ? t('Execute command') : t('Record locally without executing')}
           onClick={onSubmit}
         >
@@ -223,7 +262,7 @@ export function TerminalInput({ draft, disabled, executing, workingDirectory, in
           {terminalAdapter.executionSupported ? t('Run') : t('Record draft')}
         </Button>
       </div>
-      <p className="mt-2 font-sans text-sm text-terminal-muted">{t('Ctrl+Enter records the draft · Alt+Up/Down browses command history · Ctrl+C interruption requires a real adapter')}</p>
+      <p className="mt-1.5 font-sans text-sm leading-5 text-terminal-muted">{t('Ctrl+Enter records the draft · Alt+Up/Down browses command history · Ctrl+C interruption requires a real adapter')}</p>
     </div>
   )
 }
@@ -231,9 +270,12 @@ export function TerminalInput({ draft, disabled, executing, workingDirectory, in
 export function TerminalStatusBar({ session, commandCount }: { session: TerminalSession | null; commandCount: number }) {
   const { t } = useI18n()
   return (
-    <div className="flex min-h-9 shrink-0 flex-wrap items-center justify-between gap-2 border-t bg-card px-4 py-2 text-sm text-muted-foreground">
-      <span>{t(session?.connectionStatus === 'connected' ? 'Connected' : session?.connectionStatus === 'connecting' ? 'Connecting' : session?.connectionStatus === 'error' ? 'Error' : 'Disconnected')}</span>
-      <span className="tabular-nums">{t('{n} local entries', { n: commandCount })}</span>
+    <div className="flex min-h-9 shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t bg-muted/30 px-4 py-1.5 text-sm text-muted-foreground">
+      <span className="flex min-w-0 items-center gap-2">
+        <TerminalSquare aria-hidden="true" className="size-3.5 shrink-0" />
+        <span className="truncate font-mono" title={session?.workspaceRef}>{session?.workspaceRef ?? t('Connecting')}</span>
+      </span>
+      <span className="shrink-0 tabular-nums">{t('{n} local entries', { n: commandCount })}</span>
     </div>
   )
 }
@@ -315,7 +357,7 @@ export function TerminalPanel({ record }: { record: WorkspaceRecord | null }) {
 
   if (!record) {
     return (
-      <Card className="min-h-[28rem] min-w-0 flex-1 items-center justify-center">
+      <Card className="min-h-[24rem] min-w-0 flex-1 items-center justify-center @min-[48rem]/sandbox:min-h-0">
         <Empty className="border-0">
           <EmptyHeader>
             <EmptyMedia variant="icon"><TerminalSquare aria-hidden="true" /></EmptyMedia>
@@ -412,7 +454,7 @@ export function TerminalPanel({ record }: { record: WorkspaceRecord | null }) {
   }
 
   return (
-    <Card className="relative min-h-[32rem] min-w-0 flex-1 gap-0 overflow-hidden py-0">
+    <Card className="relative min-h-[24rem] min-w-0 flex-1 gap-0 overflow-hidden py-0 @min-[48rem]/sandbox:min-h-0">
       <TerminalToolbar
         record={record}
         session={session}
@@ -437,12 +479,19 @@ export function TerminalPanel({ record }: { record: WorkspaceRecord | null }) {
       />
       <CardContent className="flex min-h-0 flex-1 flex-col p-0">
         {session?.error && (
-          <div className="flex items-start gap-2 border-b border-terminal-border bg-terminal-background px-4 py-3 text-sm text-terminal-muted">
+          <div className="flex shrink-0 items-start gap-2 border-b border-terminal-border bg-terminal-background px-4 py-2.5 text-sm text-terminal-error">
             <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
             <span>{session.error}</span>
           </div>
         )}
-        <TerminalOutput commands={commands} autoScroll={autoScroll} onAutoScrollChange={setAutoScroll} />
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          <TerminalOutput commands={commands} autoScroll={autoScroll} onAutoScrollChange={setAutoScroll} />
+          {!autoScroll && (
+            <Button type="button" variant="outline" size="sm" className="absolute right-4 bottom-3 z-10" onClick={() => setAutoScroll(true)}>
+              <ArrowDown data-icon="inline-start" />{t('Follow output')}
+            </Button>
+          )}
+        </div>
         <TerminalInput
           draft={draft}
           disabled={!session}
@@ -457,11 +506,6 @@ export function TerminalPanel({ record }: { record: WorkspaceRecord | null }) {
         />
       </CardContent>
       <TerminalStatusBar session={session} commandCount={commands.length} />
-      {!autoScroll && (
-        <Button type="button" variant="outline" size="sm" className="absolute right-4 bottom-24" onClick={() => setAutoScroll(true)}>
-          <ArrowDown data-icon="inline-start" />{t('Follow output')}
-        </Button>
-      )}
     </Card>
   )
 }

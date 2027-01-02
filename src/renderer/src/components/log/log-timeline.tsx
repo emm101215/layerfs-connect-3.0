@@ -37,23 +37,27 @@ export function LogTimeline({ events, onSelect, onOpenProject, onOpenSession, on
   }, [events, t])
 
   return (
-    <ol className="flex min-w-0 flex-col gap-6" aria-label={t('LayerFS operation timeline')}>
+    <ol className="flex min-w-0 flex-col" aria-label={t('LayerFS operation timeline')}>
       {groups.map((group) => (
-        <li key={group.key} className="flex min-w-0 flex-col gap-3">
-          <h2 className="text-sm font-medium text-muted-foreground">{group.label}</h2>
-          <div className="flex min-w-0 flex-col gap-4">
+        <li key={group.key} className="flex min-w-0 flex-col border-t first:border-t-0">
+          <h2 className="flex min-w-0 items-center justify-between gap-3 border-b bg-muted/50 px-4 py-2 text-sm font-medium text-muted-foreground @min-[56rem]/workspace:px-5">
+            <span className="min-w-0 truncate">{group.label}</span>
+            <span className="shrink-0 tabular-nums">{group.events.length}</span>
+          </h2>
+          <ol className="flex min-w-0 flex-col divide-y divide-border">
             {group.events.map((event) => (
-              <LogItem
-                key={event.id}
-                event={event}
-                onSelect={onSelect}
-                onOpenProject={onOpenProject}
-                onOpenSession={onOpenSession}
-                onOpenCommit={onOpenCommit}
-                onOpenWorkspace={onOpenWorkspace}
-              />
+              <li key={event.id} className="min-w-0">
+                <LogItem
+                  event={event}
+                  onSelect={onSelect}
+                  onOpenProject={onOpenProject}
+                  onOpenSession={onOpenSession}
+                  onOpenCommit={onOpenCommit}
+                  onOpenWorkspace={onOpenWorkspace}
+                />
+              </li>
             ))}
-          </div>
+          </ol>
         </li>
       ))}
     </ol>
